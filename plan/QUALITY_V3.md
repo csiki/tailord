@@ -179,3 +179,20 @@ picks_v2.json / archive_v2.parquet; prior baseline picks_prior.json; `scripts/hw
 194/393/600/800 tok/s targets the intact parent (+vocab trim, MTP k) wins at every budget up to 10B; the prior's
 retrofit picks re-scored under v2 deliver 23-33 instead of the promised 40-45. Retrofits win only between parent speeds:
 >= 450 tok/s 4B drop .1 k2 39-40 vs 2B 34.8; >= 900-1000 2B drop .1 / gdn .75 30-33 vs 0.8B 27.8.
+
+## 9. Possible next step: own drafter (documented 2026-12-07, not started)
+
+Spec-decode study (scripts/hwopt/spec_trace.py, spec_trace_analyse.py; data/hwopt/acc/trace/): a per-round verify width
+gated by the shipped MTP head's confidence gains -6..+1.3 % over the best fixed k (oracle ceiling +8..13 %) because the
+head's confidence is poorly calibrated beyond depth 1; the shipped 0.8B head is weak beyond depth 1 (acceptance 0.29 vs
+0.66-0.71 for 2B / 4B). Goethe (third_party/goethe + the public goethe_engine 0.3.14 wheel; kernels themselves are closed
+signed packs) gates its on-device rounds with a dedicated trained drafter (DFlash "walk" policy; also EAGLE-1/2/3,
+Medusa, SpecInfer trees). Options, in order:
+1. offline: from the traces, the hit rate of the drafter's 2nd candidate where top-1 fails -> value of a 2-branch tree
+   verify (needs per-node GDN state in our hybrid runtime; only chain rollback today)
+2. train an EAGLE-3 / training-time-test style MTP head (chained multi-step loss matching the runtime's chaining, export
+   the runtime can load) for 0.8B / 2B / 4B -> deeper acceptance (0.8B k3 tpc 2.28 -> ~2.9, ~+20 % tok/s) and a confidence
+   usable for width gating (OOPS_DPROB / generate_spec k="adaptw" already implemented and exact)
+3. exactness harness like goethe build.check: spec output vs plain decode (our multi-row verify GEMVs are not
+   batch-invariant: 4B greedy diverged at token 95 for fixed k1/k3 too)
+Exact verification -> no quality loss. GPU: A6000 (shared) for training / acceptance traces.
