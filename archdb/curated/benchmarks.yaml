@@ -1,0 +1,54 @@
+# Benchmark catalog. n_items is filled by scripts/fill_benchmarks.py from the HF datasets-server (/size) for the
+# given dataset/config/split; `harness_tasks` = lm-evaluation-harness task names (as used by OLL / papers).
+# category: knowledge | commonsense | reasoning | math | code | instruction | long_context | truthfulness | lm | chat | agentic | multilingual
+benchmarks:
+- {id: mmlu, name: MMLU, category: knowledge, metric: acc, shots_common: [5, 0], dataset: cais/mmlu, config: all, split: test, random: 25, harness_tasks: [mmlu, hendrycksTest-*], url: "https://arxiv.org/abs/2009.03300"}
+- {id: mmlu_pro, name: MMLU-Pro, category: knowledge, metric: acc, shots_common: [5], dataset: TIGER-Lab/MMLU-Pro, split: test, random: 10, harness_tasks: [leaderboard_mmlu_pro, mmlu_pro], url: "https://arxiv.org/abs/2406.01574"}
+- {id: cmmlu, name: CMMLU, category: knowledge, metric: acc, shots_common: [5], dataset: haonan-li/cmmlu, config: agronomy, split: test, random: 25, notes: "67 subject configs; n_items is one config", url: "https://arxiv.org/abs/2306.09212"}
+- {id: ceval, name: C-Eval, category: knowledge, metric: acc, shots_common: [5], dataset: ceval/ceval-exam, config: computer_network, split: val, random: 25, notes: "52 subject configs", url: "https://arxiv.org/abs/2305.08322"}
+- {id: triviaqa, name: TriviaQA, category: knowledge, metric: em, shots_common: [5, 1, 0], dataset: mandarjoshi/trivia_qa, config: rc.nocontext, split: validation, url: "https://arxiv.org/abs/1705.03551"}
+- {id: naturalqs, name: NaturalQuestions-Open, category: knowledge, metric: em, shots_common: [5, 1, 0], dataset: google-research-datasets/nq_open, split: validation, url: "https://aclanthology.org/Q19-1026/"}
+- {id: simpleqa_verified, name: SimpleQA Verified, category: knowledge, metric: acc, dataset: google/simpleqa-verified, split: eval, url: "https://arxiv.org/abs/2509.07968"}
+- {id: gpqa, name: GPQA (main), category: knowledge, metric: acc_norm, shots_common: [0, 5], dataset: Idavidrein/gpqa, config: gpqa_main, split: train, random: 25, gated: true, url: "https://arxiv.org/abs/2311.12022"}
+- {id: gpqa_diamond, name: GPQA Diamond, category: knowledge, metric: acc, dataset: Idavidrein/gpqa, config: gpqa_diamond, split: train, random: 25, gated: true, url: "https://arxiv.org/abs/2311.12022"}
+- {id: hle, name: "Humanity's Last Exam", category: knowledge, metric: acc, dataset: cais/hle, split: test, gated: true, url: "https://arxiv.org/abs/2501.14249"}
+- {id: hellaswag, name: HellaSwag, category: commonsense, metric: acc_norm, shots_common: [10, 0], dataset: Rowan/hellaswag, split: validation, random: 25, url: "https://arxiv.org/abs/1905.07830"}
+- {id: winogrande, name: WinoGrande, category: commonsense, metric: acc, shots_common: [5, 0], dataset: allenai/winogrande, config: winogrande_xl, split: validation, random: 50, url: "https://arxiv.org/abs/1907.10641"}
+- {id: piqa, name: PIQA, category: commonsense, metric: acc_norm, shots_common: [0], dataset: ybisk/piqa, split: validation, random: 50, url: "https://arxiv.org/abs/1911.11641"}
+- {id: siqa, name: Social IQa, category: commonsense, metric: acc, shots_common: [0], dataset: allenai/social_i_qa, split: validation, random: 33.3, url: "https://arxiv.org/abs/1904.09728"}
+- {id: arc_c, name: ARC-Challenge, category: commonsense, metric: acc_norm, shots_common: [25, 0], dataset: allenai/ai2_arc, config: ARC-Challenge, split: test, random: 25, url: "https://arxiv.org/abs/1803.05457"}
+- {id: arc_e, name: ARC-Easy, category: commonsense, metric: acc_norm, shots_common: [0], dataset: allenai/ai2_arc, config: ARC-Easy, split: test, random: 25, url: "https://arxiv.org/abs/1803.05457"}
+- {id: openbookqa, name: OpenBookQA, category: commonsense, metric: acc_norm, shots_common: [0], dataset: allenai/openbookqa, config: main, split: test, random: 25, url: "https://arxiv.org/abs/1809.02789"}
+- {id: boolq, name: BoolQ, category: commonsense, metric: acc, shots_common: [0], dataset: google/boolq, split: validation, random: 50, url: "https://arxiv.org/abs/1905.10044"}
+- {id: commonsenseqa, name: CommonsenseQA, category: commonsense, metric: acc, shots_common: [7, 0], dataset: tau/commonsense_qa, split: validation, random: 20, url: "https://arxiv.org/abs/1811.00937"}
+- {id: lambada, name: LAMBADA (OpenAI), category: lm, metric: acc, shots_common: [0], dataset: EleutherAI/lambada_openai, config: default, split: test, url: "https://arxiv.org/abs/1606.06031"}
+- {id: sciq, name: SciQ, category: commonsense, metric: acc, shots_common: [0], dataset: allenai/sciq, split: test, random: 25, url: "https://arxiv.org/abs/1707.06209"}
+- {id: truthfulqa_mc2, name: TruthfulQA MC2, category: truthfulness, metric: mc2, shots_common: [0], dataset: truthfulqa/truthful_qa, config: multiple_choice, split: validation, url: "https://arxiv.org/abs/2109.07958"}
+- {id: bbh, name: BIG-Bench Hard, category: reasoning, metric: "acc_norm / em (CoT)", shots_common: [3], dataset: lukaemon/bbh, config: boolean_expressions, split: test, notes: "27 task configs", url: "https://arxiv.org/abs/2210.09261"}
+- {id: musr, name: MuSR, category: reasoning, metric: acc_norm, shots_common: [0], dataset: TAUR-Lab/MuSR, split: murder_mysteries, url: "https://arxiv.org/abs/2310.16049"}
+- {id: drop, name: DROP, category: reasoning, metric: f1, shots_common: [3], dataset: ucinlp/drop, split: validation, url: "https://arxiv.org/abs/1903.00161"}
+- {id: agieval, name: AGIEval, category: reasoning, metric: acc, dataset: hails/agieval-lsat-ar, split: test, notes: "multi-config", url: "https://arxiv.org/abs/2304.06364"}
+- {id: gsm8k, name: GSM8K, category: math, metric: "em (strict / flexible)", shots_common: [8, 5, 4], dataset: openai/gsm8k, config: main, split: test, url: "https://arxiv.org/abs/2110.14168"}
+- {id: math, name: MATH (Hendrycks), category: math, metric: em, shots_common: [4], dataset: EleutherAI/hendrycks_math, config: algebra, split: test, notes: "7 subject configs, 5000 total", url: "https://arxiv.org/abs/2103.03874"}
+- {id: math500, name: MATH-500, category: math, metric: acc, dataset: HuggingFaceH4/MATH-500, split: test, url: "https://arxiv.org/abs/2305.20050"}
+- {id: math_l5, name: MATH Level 5 (OLL v2), category: math, metric: em, shots_common: [4], dataset: lighteval/MATH-Hard, split: test, url: "https://huggingface.co/docs/leaderboards/open_llm_leaderboard/about"}
+- {id: aime24, name: AIME 2024, category: math, metric: "pass@1 (avg over samples)", dataset: HuggingFaceH4/aime_2024, split: train, url: "https://artofproblemsolving.com/wiki/index.php/2024_AIME_I"}
+- {id: aime25, name: AIME 2025, category: math, metric: pass@1, dataset: yentinglin/aime_2025, split: train, url: "https://artofproblemsolving.com/wiki/index.php/2025_AIME_I"}
+- {id: humaneval, name: HumanEval, category: code, metric: pass@1, shots_common: [0], dataset: openai/openai_humaneval, split: test, url: "https://arxiv.org/abs/2107.03374"}
+- {id: humaneval_plus, name: HumanEval+, category: code, metric: pass@1, dataset: evalplus/humanevalplus, split: test, url: "https://arxiv.org/abs/2305.01210"}
+- {id: mbpp, name: MBPP, category: code, metric: pass@1, shots_common: [3, 0], dataset: google-research-datasets/mbpp, config: full, split: test, notes: "sanitized split has 257 test", url: "https://arxiv.org/abs/2108.07732"}
+- {id: mbpp_plus, name: MBPP+, category: code, metric: pass@1, dataset: evalplus/mbppplus, split: test, url: "https://arxiv.org/abs/2305.01210"}
+- {id: livecodebench, name: LiveCodeBench, category: code, metric: pass@1, dataset: livecodebench/code_generation_lite, split: test, notes: "versioned by release window", url: "https://arxiv.org/abs/2403.07974"}
+- {id: swe_bench_verified, name: SWE-bench Verified, category: agentic, metric: "% resolved", dataset: princeton-nlp/SWE-bench_Verified, split: test, url: "https://openai.com/index/introducing-swe-bench-verified/"}
+- {id: ifeval, name: IFEval, category: instruction, metric: "prompt/inst strict/loose acc", shots_common: [0], dataset: google/IFEval, split: train, url: "https://arxiv.org/abs/2311.07911"}
+- {id: mt_bench, name: MT-Bench, category: chat, metric: "GPT-4 judge score 1-10", dataset: lmsys/mt_bench_human_judgments, split: human, url: "https://arxiv.org/abs/2306.05685"}
+- {id: alpacaeval2, name: AlpacaEval 2.0 (LC), category: chat, metric: "length-controlled win rate", dataset: tatsu-lab/alpaca_eval, config: alpaca_eval, split: eval, url: "https://arxiv.org/abs/2404.04475"}
+- {id: arena_hard, name: Arena-Hard-Auto, category: chat, metric: win rate vs baseline, url: "https://arxiv.org/abs/2406.11939"}
+- {id: lmarena_text, name: LMArena text Elo, category: chat, metric: Bradley-Terry rating, url: "https://lmarena.ai/leaderboard"}
+- {id: ruler, name: RULER, category: long_context, metric: acc, notes: "synthetic, per length 4k-128k", url: "https://arxiv.org/abs/2404.06654"}
+- {id: longbench, name: LongBench, category: long_context, metric: "f1/rouge/acc per task", dataset: THUDM/LongBench, config: hotpotqa, split: test, url: "https://arxiv.org/abs/2308.14508"}
+- {id: helmet, name: HELMET, category: long_context, metric: per task, url: "https://arxiv.org/abs/2410.02694"}
+- {id: wikitext_ppl, name: WikiText-2 perplexity, category: lm, metric: ppl, dataset: Salesforce/wikitext, config: wikitext-2-raw-v1, split: test, url: "https://arxiv.org/abs/1609.07843"}
+- {id: c4_ppl, name: C4 validation perplexity, category: lm, metric: ppl, dataset: allenai/c4, config: en, split: validation, url: "https://arxiv.org/abs/1910.10683"}
+- {id: pile_bpb, name: The Pile bits-per-byte, category: lm, metric: bpb, url: "https://arxiv.org/abs/2101.00027"}
+- {id: paloma, name: Paloma, category: lm, metric: ppl per domain, dataset: allenai/paloma, config: "*", split: test, url: "https://arxiv.org/abs/2312.10523"}

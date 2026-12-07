@@ -1,0 +1,390 @@
+meta:
+  run_id: 20261028T224454-ef7898-quick
+  suite: quick
+  valid: false
+  contaminated: true
+  exclusive_at_start: true
+  guard_reasons_at_start: []
+  allow_shared: true
+  reps: 30
+  failed: {}
+  seconds: 9.1
+  ci: ci95 = bootstrap 95% CI of the median; ci_rel = half-width / value
+  env:
+    clock_mode: unlocked
+    cuda_runtime: '12.6'
+    device_name: NVIDIA GeForce RTX 3090 Ti
+    driver: 530.30.02
+    gpu_name: NVIDIA GeForce RTX 3090 Ti
+    gpu_uuid: GPU-d4b22eae-ce54-8b3f-b1c8-f0ec2cd673ea
+    host: lilith
+    l2_bytes: 6291456
+    max_mem_mhz: 10501
+    max_sm_mhz: 2100
+    nvml_index: 1
+    pci_bus_id: '00000000:08:00.0'
+    power_limit_w: 450.0
+    python: 3.10.12
+    ref_sm_mhz: 1860.0
+    sm_count: 84
+    torch: 2.10.0+cu126
+    triton: 3.6.0
+dram:
+  read_gbps:
+    value: 851.1169
+    ci95:
+    - 851.1169
+    - 851.1169
+    ci_rel: 0.0
+    res_rel: 0.0127
+    cv: 0.0058
+    sm_mhz: 2025.0
+    contaminated: true
+    spec: 1008.0
+    frac_of_spec: 0.844
+  write_gbps:
+    value: 897.7534
+    ci95:
+    - 897.7534
+    - 910.2222
+    ci_rel: 0.0069
+    res_rel: 0.0134
+    cv: 0.0088
+    sm_mhz: 2025.0
+    contaminated: true
+    spec: 1008.0
+    frac_of_spec: 0.891
+  copy_gbps:
+    value: 873.8133
+    ci95:
+    - 873.8133
+    - 873.8133
+    ci_rel: 0.0
+    res_rel: 0.0065
+    cv: 0.0034
+    sm_mhz: 2025.0
+    contaminated: true
+    spec: 1008.0
+    frac_of_spec: 0.867
+  note: max over sizes, cold L2; spec 1008 GB/s
+  min_ctas_for_90pct_peak: 168
+  read_gbps_by_ctas:
+    1: 12.9
+    8: 100.7
+    42: 471.5
+    84: 736.4
+    168: 829.6
+    336: 840.2
+l2:
+  read_gbps:
+    value: 2221.5593
+    ci95:
+    - 2221.5593
+    - 2221.5593
+    ci_rel: 0.0
+    res_rel: 0.0166
+    cv: 0.0426
+    sm_mhz: 2025.0
+    contaminated: true
+  gbps_by_footprint:
+    262144: 2221.6
+    524288: 2184.5
+    1048576: 2184.5
+    2097152: 2221.6
+    4194304: 2184.5
+    8388608: 1394.4
+    16777216: 936.2
+    33554432: 936.2
+  hit_latency_ns:
+    value: 139.5
+    ci95:
+    - 134.75
+    - 144.75
+    ci_rel: 0.0358
+    res_rel: 0.0035
+    cv: 0.2229
+    sm_mhz: 2025.0
+    contaminated: true
+l1_hit_latency_ns:
+  value: 31.5
+  ci95:
+  - 31.5
+  - 31.5
+  ci_rel: 0.0
+  res_rel: 0.0155
+  cv: 0.0103
+  sm_mhz: 2025.0
+  contaminated: true
+dram_latency_ns:
+  value: 267.0
+  ci95:
+  - 266.5
+  - 267.5
+  ci_rel: 0.0019
+  res_rel: 0.0018
+  cv: 0.0041
+  sm_mhz: 2025.0
+  contaminated: true
+  footprint_bytes: 67108864
+latency_ns_by_footprint_cg:
+  16384: 132.5
+  65536: 132.0
+  262144: 132.0
+  1048576: 139.5
+  4194304: 264.5
+  16777216: 264.5
+  67108864: 267.0
+mma_tflops:
+  bf16_acc32:
+    value: 83.2518
+    ci95:
+    - 83.1732
+    - 83.4095
+    ci_rel: 0.0014
+    res_rel: 0.0018
+    cv: 0.0028
+    sm_mhz: 2055.0
+    contaminated: true
+    value_at_ref_clock: 75.352
+    spec: 80.0
+    frac_of_spec: 0.942
+  fp16_acc16:
+    value: 158.1335
+    ci95:
+    - 157.8502
+    - 158.418
+    ci_rel: 0.0018
+    res_rel: 0.0035
+    cv: 0.0068
+    sm_mhz: 2055.0
+    contaminated: true
+    value_at_ref_clock: 143.1282
+    spec: 160.0
+    frac_of_spec: 0.895
+  fp16_acc32:
+    value: 83.2518
+    ci95:
+    - 83.1732
+    - 83.4095
+    ci_rel: 0.0014
+    res_rel: 0.0018
+    cv: 0.0026
+    sm_mhz: 2055.0
+    contaminated: true
+    value_at_ref_clock: 75.352
+    spec: 80.0
+    frac_of_spec: 0.942
+  int8_acc32:
+    value: 240.001
+    ci95:
+    - 239.3489
+    - 240.001
+    ci_rel: 0.0014
+    res_rel: 0.0027
+    cv: 0.0026
+    sm_mhz: 2055.0
+    contaminated: true
+    value_at_ref_clock: 217.2272
+    spec: 320.0
+    frac_of_spec: 0.679
+  tf32_acc32:
+    value: 42.799
+    ci95:
+    - 42.799
+    - 42.8407
+    ci_rel: 0.0005
+    res_rel: 0.0009
+    cv: 0.0023
+    sm_mhz: 2055.0
+    contaminated: true
+    value_at_ref_clock: 38.7378
+    spec: 40.0
+    frac_of_spec: 0.968
+mma_fp32acc_over_fp16acc: 0.526
+clock_under_tensor_load:
+  sm_mhz_med: 2055.0
+  sm_mhz_min: 2055.0
+  power_w_max: 383.6
+  temp_c_max: 53
+ffma_tflops:
+  fp32:
+    value: 35.0638
+    ci95:
+    - 34.8419
+    - 35.0638
+    ci_rel: 0.0032
+    res_rel: 0.0062
+    cv: 0.0534
+    sm_mhz: 2055.0
+    contaminated: true
+    value_at_ref_clock: 31.7366
+    spec: 40.0
+    frac_of_spec: 0.793
+  fp16:
+    value: 40.4781
+    ci95:
+    - 40.4781
+    - 41.0823
+    ci_rel: 0.0075
+    res_rel: 0.0072
+    cv: 0.0198
+    sm_mhz: 2055.0
+    contaminated: true
+    value_at_ref_clock: 36.6371
+    spec: 40.0
+    frac_of_spec: 0.916
+launch_us:
+  triton_noop_eager:
+    value: 5.5552
+    ci95:
+    - 5.4682
+    - 5.8214
+    ci_rel: 0.0318
+    res_rel: 0.18
+    cv: 0.3666
+    sm_mhz: 2055.0
+    contaminated: true
+  triton_noop_graph:
+    value: 0.6298
+    ci95:
+    - 0.6246
+    - 0.6349
+    ci_rel: 0.0081
+    res_rel: 1.5879
+    cv: 0.0522
+    sm_mhz: 2055.0
+    contaminated: true
+  triton_noop_eager_sync_roundtrip:
+    value: 10.0816
+    ci95:
+    - 9.9428
+    - 10.153
+    ci_rel: 0.0104
+    res_rel: 0.0992
+    cv: 0.2162
+    sm_mhz: 2055.0
+    contaminated: true
+  aten_add_eager:
+    value: 2.7085
+    ci95:
+    - 2.6931
+    - 2.7443
+    ci_rel: 0.0095
+    res_rel: 0.3692
+    cv: 0.0449
+    sm_mhz: 2055.0
+    contaminated: true
+  aten_add_graph:
+    value: 0.9933
+    ci95:
+    - 0.9933
+    - 0.9933
+    ci_rel: 0.0
+    res_rel: 1.0068
+    cv: 0.0153
+    sm_mhz: 2055.0
+    contaminated: true
+  aten_add_eager_sync_roundtrip:
+    value: 7.1295
+    ci95:
+    - 7.0743
+    - 7.174
+    ci_rel: 0.007
+    res_rel: 0.1403
+    cv: 0.0165
+    sm_mhz: 2055.0
+    contaminated: true
+flag_roundtrip_ns:
+  atomic:
+    value: 920.576
+    ci95:
+    - 920.576
+    - 921.6
+    ci_rel: 0.0006
+    res_rel: 0.0011
+    cv: 0.0049
+    sm_mhz: 2025.0
+    contaminated: true
+  volatile:
+    value: 746.496
+    ci95:
+    - 746.496
+    - 746.496
+    ci_rel: 0.0
+    res_rel: 0.0013
+    cv: 0.0027
+    sm_mhz: 2025.0
+    contaminated: true
+grid_barrier_us:
+  84:
+    value: 0.599
+    ci95:
+    - 0.599
+    - 0.6042
+    ci_rel: 0.0043
+    res_rel: 0.0083
+    cv: 0.047
+    sm_mhz: 2025.0
+    contaminated: true
+interp_ns_per_task_per_cta:
+  static:
+    value: 208.0
+    ci95:
+    - 204.0
+    - 208.0
+    ci_rel: 0.0096
+    res_rel: 0.0188
+    cv: 0.0493
+    sm_mhz: 2025.0
+    contaminated: true
+  static_barrier:
+    value: 216.0
+    ci95:
+    - 214.0
+    - 216.0
+    ci_rel: 0.0046
+    res_rel: 0.0181
+    cv: 0.0505
+    sm_mhz: 2025.0
+    contaminated: true
+  dynamic:
+    value: 564.0
+    ci95:
+    - 564.0
+    - 564.0
+    ci_rel: 0.0
+    res_rel: 0.0069
+    cv: 0.0356
+    sm_mhz: 2025.0
+    contaminated: true
+  dynamic_barrier:
+    value: 564.0
+    ci95:
+    - 564.0
+    - 564.0
+    ci_rel: 0.0
+    res_rel: 0.0069
+    cv: 0.0176
+    sm_mhz: 2025.0
+    contaminated: true
+pcie_gbps:
+  h2d:
+    value: 3.3252
+    ci95:
+    - 3.3245
+    - 3.3255
+    ci_rel: 0.0002
+    res_rel: 0.0
+    cv: 0.0003
+    sm_mhz: 2025.0
+    contaminated: true
+  d2h:
+    value: 3.2928
+    ci95:
+    - 3.291
+    - 3.2943
+    ci_rel: 0.0005
+    res_rel: 0.0
+    cv: 0.0008
+    sm_mhz: 2025.0
+    contaminated: true

@@ -1,0 +1,88 @@
+# Quantitative capacity rules extracted from the papers (each with source + quote or table pointer).
+# Use: priors for an architecture -> knowledge / reasoning estimator. scope = where the rule was measured.
+laws:
+# ------------------------------------------------------------------ knowledge storage
+- id: knowledge_bits_per_param
+  claim: "LMs store ~2 bits of factual knowledge per parameter at saturation (1000 exposures per fact); 1 bit/param at 100 exposures"
+  value: {bits_per_param_1000exp: 2.0, bits_per_param_100exp: 1.0}
+  scope: "synthetic biography knowledge, GPT-2/LLaMA/Mistral archs, controlled"
+  source: {arxiv: "2404.05405", quote: ["Result 5: In the 1000-exposure setting, a 2bit/param capacity ratio appears to be a universal rule: all models, even without MLP layers, closely achieve this ratio.", "Result 4: With 100 exposures, an undertrained GPT2's capacity ratio falls to 1bit/param."]}
+- id: knowledge_quantization
+  claim: "int8 keeps knowledge capacity (2 bit/param); int4 reduces it to 0.7 bit/param"
+  value: {int8_bits_per_param: 2.0, int4_bits_per_param: 0.7}
+  source: {arxiv: "2404.05405", quote: ["Result 8: Quantizing to int8 does not compromise model capacity (even for models on the boundary of 2bit/param); however, quantizing to int4 reduces capacity to 0.7bit/param."]}
+- id: knowledge_moe
+  claim: "MoE with 32 experts stores only 1.3x less knowledge than the dense law at the same TOTAL params, using 8.8% of params per token"
+  value: {capacity_ratio_vs_dense_total: 0.77, experts: 32, active_fraction: 0.088}
+  source: {arxiv: "2404.05405", quote: ["Result 9: MoE models, even with 32 experts, only reduce 1.3x in capacity compared to the base scaling laws, despite using just 8.8% of the total parameters during inference."]}
+- id: knowledge_gated_mlp
+  claim: "Gated MLP (LLaMA/Mistral) stores 1.3x less than GPT-2 MLP at 100 exposures (undertrained regime)"
+  value: {ratio: 0.77, regime: "100 exposures"}
+  source: {arxiv: "2404.05405", quote: ["Result 6: With 100 exposures, some archs show limitations; notably, LLaMA/Mistral's capacity ratio is 1.3x lower than GPT2's", "Result 7: ... “gated MLP” usage leads to LLaMA/Mistral architecture's underperformance in knowledge storage."]}
+- id: knowledge_junk_data
+  claim: "1:7 useful:junk tokens cuts knowledge capacity 20x (100 exposures); 3x/1.5x/1.3x at 300/600/1000 exposures; domain-name prefix tokens mitigate"
+  source: {arxiv: "2404.05405", quote: ["Result 10+11: Junk data significantly reduces model capacity. As an example, with a 1:7 ratio of “useful to junk” training tokens, capacity for useful knowledge loses by a factor of 20x, even when useful knowledge is exposed 100 times."]}
+- id: memorization_bits_per_param
+  claim: "GPT-family models memorize ~3.6 bits/param (random data, no generalization); bf16 -> fp32 only 3.51 -> 3.83"
+  value: {bits_per_param: 3.6, bf16: 3.51, fp32: 3.83}
+  source: {arxiv: "2505.24832", quote: ["our measurements estimate that models in the GPT family have an approximate capacity of 3.6 bits-per-parameter."], table: 0}
+- id: moe_memorization_vs_reasoning
+  claim: "Adding experts at fixed active params keeps improving memorization but reasoning saturates; active params predict reasoning"
+  source: {arxiv: "2410.19034", quote: ["as we increase the number of experts (while fixing the number of active parameters), the memorization performance consistently increases while the reasoning capabilities saturate.", "active parameters rather than total parameters is a better predictor of performance for these reasoning tasks."]}
+# ------------------------------------------------------------------ looping / recurrence
+- id: recurrence_equivalence_phi
+  claim: "Iso-depth looped LMs: N_eff = N_once + r^phi * N_rec, phi = 0.46 (val loss); knowledge 0.58, reading comprehension 0.71; truncated BPTT 0.38, hyperconnections 0.65"
+  value: {phi_val_loss: 0.46, phi_ci95: [0.41, 0.53], phi_knowledge: 0.58, phi_reading: 0.71, phi_truncated_bptt: 0.38, phi_hyperconn: 0.65}
+  source: {arxiv: "2604.21106", tables: [1, 10]}
+- id: looping_hurts_knowledge_at_iso_depth
+  claim: "At iso-depth, r=4 loops vs r=1 unique layers (47B tokens, width s=34): val loss +0.061, parametric knowledge +0.081 nats worse, math word problems +0.028, reasoning primitives -0.005 (better)"
+  source: {arxiv: "2604.21106", table: 11}
+- id: compute_optimal_loops
+  claim: "Compute-optimal looping is 2 loops; (2,2) model needs ~30% fewer params at equal compute and loss; at +8% compute it is 7.3e-3 nats better"
+  source: {arxiv: "2610.26030", table: 8}
+- id: looped_moe
+  claim: "A0.3B-1.3B LoopMoE at R=3 (1.1x inference compute) reaches 46.0 overall vs 50.2 for A0.6B-2.9B MoE at matched training FLOPs 1.5e22; gains saturate after R=4 (46.7) / R=5 (46.9)"
+  source: {arxiv: "2609.40316", table: 1}
+- id: ouro_steps
+  claim: "Ouro-1.4B (trained T=4): MMLU 41.21 (T=1) -> 60.43 (2) -> 66.71 (3) -> 67.45 (4) -> 64.49 (8, extrapolation); performance peaks at trained depth"
+  source: {arxiv: "2510.25741", table: 9}
+- id: retrofit_recurrence
+  claim: "OLMo-2-1B retrofit (prelude 4 / recurrent 6 / coda 4, train recurrence 32): GSM8K 51.6 at test recurrence 32 vs 35.3 for the identically continued non-recurrent model; MMLU 40.5 vs 40.0"
+  source: {arxiv: "2511.07384", table: 3}
+- id: huginn_recurrent_vs_fixed
+  claim: "Huginn 3.5B r=32 vs fixed-depth baseline at 0.18T tokens: ARC-E 53.62 vs 46.42, HellaSwag 48.80 vs 37.34, GSM8K CoT 9.02 vs 1.82"
+  source: {arxiv: "2502.05171", table: 2}
+- id: ouro_kv_sharing
+  claim: "Looped decode can keep only the last step's KV (4x memory cut): GSM8K 78.85 vs 78.92 full; first-step-only KV collapses to 18.73"
+  source: {arxiv: "2510.25741", table: 13}
+# ------------------------------------------------------------------ MoE
+- id: deepseekmoe_vs_dense
+  claim: "DeepSeekMoE 16B (2.8B active, 74.4 vs 183.5 TFLOPs per 4K tokens) vs DeepSeek 7B dense, both 2T tokens: TriviaQA 64.8 vs 59.7, NQ 25.5 vs 22.2, HellaSwag 77.1 vs 75.4, but MMLU 45.0 vs 48.2"
+  source: {arxiv: "2401.06066", table: 2}
+- id: ling_moe_vs_dense
+  claim: "Ling-mini-beta 17B-A0.8B vs Dense-6.1B on identical data: MMLU 53.1 vs 51.1, MATH 29.8 vs 23.7, BBH 35.7 vs 48.0 (BBH worse)"
+  source: {arxiv: "2507.17702", table: 3}
+- id: mtp_ablation
+  claim: "DeepSeek-V3 MTP (depth 1, dropped at inference): small MoE (2.4B act / 15.7B, 1.33T tok) HumanEval 20.7 -> 26.8, GSM8K 25.4 -> 31.4, MMLU 50.0 -> 53.3; large MoE (20.9B / 228.7B, 540B tok) HumanEval 44.5 -> 53.7, MMLU 67.5 -> 66.6"
+  source: {arxiv: "2412.19437", table: 3}
+# ------------------------------------------------------------------ mixers
+- id: hybrid_mamba_8b
+  claim: "8B, 3.5T tokens, same data: Mamba-2-Hybrid (7% attention) avg 55.82 vs Transformer 53.17 vs Mamba-2 54.69 over 12 tasks; MMLU 51.46 / 45.69 / 47.25"
+  source: {arxiv: "2406.07887", table: 6}
+- id: kimi_linear_vs_mla
+  claim: "Same 1.4T-token recipe: Kimi Linear (KDA:MLA 3:1) vs MLA full attention vs GDN hybrid: MMLU 73.8 / 71.6 / 72.2, MMLU-Pro 51.0 / 47.2 / 47.9, BBH 72.9 / 71.6 / 70.6"
+  source: {arxiv: "2510.26692", table: 2}
+# ------------------------------------------------------------------ shape / attention
+- id: gemma2_deep_vs_wide
+  claim: "9B deep vs wide: 52.0 vs 50.8 avg on 4 benchmarks; GQA vs MHA 50.8 vs 50.3"
+  source: {arxiv: "2408.00118", tables: [7, 8]}
+- id: mobilellm_depth
+  claim: "At ~125M params, deeper-thinner wins: 30 layers d512 avg 44.8 vs 4 layers d1280 43.3 (zero-shot commonsense)"
+  source: {arxiv: "2402.14905", table: 10}
+# ------------------------------------------------------------------ distillation / post-training
+- id: gemma2_distill
+  claim: "2B on 500B tokens: distillation from 7B teacher 67.7 vs from scratch 60.3 (avg); 200M student ppl 21.0 vs 23.0"
+  source: {arxiv: "2408.00118", tables: [5, 6]}
+- id: rlvr_pass_at_k
+  claim: "RLVR (GRPO/PPO/...) on Qwen2.5-7B raises Omni-MATH pass@1 9.9 -> 25-31 but not pass@256 (67.2 -> 65.5-67.7): RL sharpens sampling, does not expand the solvable set"
+  source: {arxiv: "2504.13837", table: 2}

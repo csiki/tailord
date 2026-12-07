@@ -1,0 +1,190 @@
+# Unmatched leaderboard names (no HF checkpoint in archdb)
+
+Open-weight per AA license column first; the rest are closed models or checkpoints outside the candidate list.
+
+## AA open-weight, unmatched (59)
+
+- A.X-K2
+- Beam 1.0
+- Cogito v2.1
+- DeepHermes 3 - Llama-3.1 8B (non-reasoning)
+- DeepHermes 3 - Mistral 24B (non-reasoning)
+- G9v3-39A5B
+- G9v3-3B
+- Hermes 4 405B
+- Hermes 4 405B (non-reasoning)
+- Hermes 4 70B
+- Hermes 4 70B (non-reasoning)
+- HyperNova 60B 2605 (high)
+- INTELLECT-3
+- Inkling (xhigh)
+- Inkling 2 Small
+- Inkling Small
+- Jamba 1.7 Large
+- Jamba 1.7 Mini
+- K-EXAONE 2.0
+- K2 Horizon 0.9B
+- K2 Horizon 3.7B
+- K2 Horizon 375B A23B
+- K2 Horizon 7B
+- K2 Horizon MoVA 36B A4B
+- K2 Think V2
+- K2-V2 (high)
+- K2-V2 (low)
+- K2-V2 (medium)
+- LFM2.5-VL-1.6B
+- Ling-3.0-flash-VL
+- Llama 3.2 11B (Vision)
+- Llama 3.2 90B (Vision)
+- Llama Nemotron Ultra
+- Magistral Small 1.2
+- MiMo-V2.6-Flash
+- MiMo-V2.6-Pro
+- MiniCPM-V 4.6 1.3B
+- Ministral 3 14B
+- Ministral 3 3B
+- Ministral 3 8B
+- Mistral Medium 3.5
+- Mistral Small 4
+- Mistral Small 4 (non-reasoning)
+- Motif 3
+- Muse Glimmer (high)
+- Muse Spark Open (xhigh)
+- NVIDIA Nemotron Nano 12B v2 VL
+- NVIDIA Nemotron Nano 12B v2 VL (non-reasoning)
+- Nemotron 3 Nano Omni 30B A3B
+- Nemotron 3.5 Super VL
+- Nex-N2-Pro
+- North Mini Code
+- Phi-4 Multimodal
+- Qwen3 Omni 30B A3B
+- R1 1776
+- Reka Flash 3
+- Step 5 Preview
+- Step3 VL 10B
+- Tri-21B-Think
+
+## opencompass_v3 (13)
+
+- Claude Opus 5.5 (max)
+- Claude Sonnet 5.5 (max)
+- Doubao-Seed-2.1-Pro-0915 (high)
+- GPT-6 Astra (max)
+- GPT-6.1 Sol (max)
+- Gemini 3.8 Flash (high)
+- Gemini 4 Argon (high)
+- Grok 4.7 (xhigh)
+- Ling-3.2-flash
+- MiMo-V2.6-Pro
+- Qwen3.8-Flash (xhigh)
+- Qwen3.8-Max (xhigh)
+- Step 5 Preview (high)
+
+## helm_capabilities (50)
+
+- Amazon Nova Lite
+- Amazon Nova Micro
+- Amazon Nova Premier
+- Amazon Nova Pro
+- Claude 3.5 Haiku (20241022)
+- Claude 3.5 Sonnet (20241022)
+- Claude 3.7 Sonnet (20250219)
+- Claude 4 Opus (20250514)
+- Claude 4 Opus (20250514, extended thinking)
+- Claude 4 Sonnet (20250514)
+- Claude 4 Sonnet (20250514, extended thinking)
+- Claude 4.5 Haiku (20251001)
+- Claude 4.5 Sonnet (20250929)
+- GLM-4.5-Air-FP8
+- GPT-4.1 (2025-04-14)
+- GPT-4.1 mini (2025-04-14)
+- GPT-4.1 nano (2025-04-14)
+- GPT-4o (2024-11-20)
+- GPT-4o mini (2024-07-18)
+- GPT-5 (2025-08-07)
+- GPT-5 mini (2025-08-07)
+- GPT-5 nano (2025-08-07)
+- GPT-5.1 (2025-11-13)
+- Gemini 1.5 Flash (002)
+- Gemini 1.5 Pro (002)
+- Gemini 2.0 Flash
+- Gemini 2.0 Flash Lite (02-05 preview)
+- Gemini 2.5 Flash (04-17 preview)
+- Gemini 2.5 Flash-Lite
+- Gemini 2.5 Pro (03-25 preview)
+- Gemini 3 Pro (Preview)
+- Grok 3 Beta
+- Grok 3 mini Beta
+- Grok 4 (0709)
+- IBM Granite 3.3 8B Instruct
+- IBM Granite 4.0 Micro
+- IBM Granite 4.0 Small
+- Marin 8B Instruct
+- Mistral Large (2411)
+- Mistral Small 3.1 (2503)
+- Mixtral Instruct (8x22B)
+- Mixtral Instruct (8x7B)
+- Palmyra Fin
+- Palmyra Med
+- Palmyra X5
+- Palmyra-X-004
+- Qwen3 235B A22B FP8 Throughput
+- Qwen3 235B A22B Instruct 2507 FP8
+- o3 (2025-04-16)
+- o4-mini (2025-04-16)
+
+## livebench (26)
+
+- Claude Fable 5.1
+- Claude Fable 5.2 (xhigh)
+- Claude Haiku 5.5
+- Claude Opus 5.5
+- Claude Sonnet 5.5
+- GPT-5.6 Terra
+- GPT-6 Astra
+- GPT-6 Luna
+- GPT-6.1 Sol
+- GPT-6.1 Terra
+- Gemini 3.8 Flash
+- Gemini 4 Argon
+- Gemini 4 Carbon
+- Gemini 4 Hydrogen
+- Grok 4.6
+- Grok 4.7
+- Inkling open
+- MiMo V2.6 Pro open
+- Muse Spark 1.3
+- Muse Spark Open open
+- Muse Wonder 1.0
+- Nemotron 3.5 Super VL (NVFP4) open
+- Nemotron 3.5 Super VL open
+- Qwen3.8 Max open
+- Smaug-Nemotron-3.5-NVFP4 open
+- Step 5 (Preview) open
+
+## livecodebench_board (24)
+
+- Claude-3-Haiku
+- Claude-3.5-Sonnet-20241022
+- Claude-Opus-4
+- Claude-Opus-4 (Thinking)
+- Claude-Sonnet-4
+- Claude-Sonnet-4 (Thinking)
+- GPT-4-Turbo-2024-04-09
+- GPT-4O-2024-08-06
+- GPT-4O-mini-2024-07-18
+- Gemini-2.5-Flash-04-17
+- Gemini-2.5-Flash-05-20
+- Gemini-2.5-Pro-05-06
+- Gemini-2.5-Pro-06-05
+- Grok-3-Mini (High)
+- O3 (High)
+- O3-Mini-2025-01-31 (High)
+- O3-Mini-2025-01-31 (Low)
+- O3-Mini-2025-01-31 (Med)
+- O4-Mini (High)
+- O4-Mini (Low)
+- O4-Mini (Medium)
+- OpenCodeReasoning-Nemotron-1.1-32B
+- OpenReasoning-Nemotron-32B
+- XBai-o4-medium

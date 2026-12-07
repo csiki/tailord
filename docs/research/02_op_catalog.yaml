@@ -1,0 +1,721 @@
+# OOpS operator catalog (research note 02) — machine-readable companion to 02_llm_architectures.md
+# Generated 2026-10-28. Formulas are per layer, per token, forward pass; 1 MAC = 2 FLOPs.
+# Formula strings use the symbols defined under `notation`. They are meant to be parsed by a
+# small expression evaluator (python-style operators, min/max allowed).
+#
+# Required fields per op: name, family, params_formula, flops_per_token_formula,
+#   state_bytes_per_token_formula, hyperparams, notes, source
+# Optional fields:
+#   fixed_state_bytes_formula  - per-layer, per-sequence state that does NOT grow with t (recurrent ops)
+#   context_flops_formula      - t-dependent FLOPs at decode position t (included in flops_per_token_formula)
+#   decode_arith_intensity     - FLOPs/byte of the t-dependent (cache/state) part at batch 1
+#   prefill                    - prefill-time behaviour
+#   quality                    - known quality effects (ablations)
+#   confidence                 - primary | secondary | established
+
+notation:
+  d: model width
+  L: number of layers
+  n_h: query heads
+  n_kv: key/value heads
+  g: "n_h / n_kv"
+  d_h: head dim (q/k)
+  d_v: value head dim (defaults to d_h)
+  f: FFN intermediate width
+  f_e: per-expert intermediate width
+  f_s: shared-expert intermediate width
+  E: routed experts
+  k: active routed experts per token
+  s: shared experts
+  V: vocab size
+  t: decode position (tokens of context so far)
+  T: prefill length
+  W: sliding window size
+  C: chunk size (chunked attention)
+  b: bytes per cache element (2 bf16, 1 fp8/int8)
+  b_w: bytes per weight
+  b_s: bytes per recurrent-state element (4 fp32 typical)
+  d_c: MLA latent KV rank
+  d_r: MLA decoupled rope dim
+  d_cq: MLA query low-rank (0 => no q-lora)
+  d_n: MLA per-head no-rope qk dim
+  n_k: linear-attn key heads
+  n_v: linear-attn value heads
+  d_k: linear-attn key head dim
+  d_v_lin: linear-attn value head dim
+  e: Mamba expand factor
+  N: SSM state size
+  P: Mamba-2 head dim
+  G: Mamba-2 B/C groups
+  H: Mamba-2 heads (= e*d/P)
+  K: short conv kernel width
+  r: low-rank (LoRA/gate) rank
+  H_I: sparse-attn indexer heads
+  d_I: indexer head dim
+  b_I: indexer key bytes/element
+  topk: tokens (or blocks*block) selected per query
+  hw_3090ti:
+    mem_bw_GBps: 1008
+    fp16_tensor_tflops_fp16acc: 160
+    fp16_tensor_tflops_fp32acc: 80
+    int8_tensor_tops: 320
+    native_fp8: false
+    vram_GB: 24
+    l2_MB: 6
+    ridge_flop_per_byte_fp16acc: 159
+    ridge_flop_per_byte_fp32acc: 79
+
+ops:
+  # ------------------------------------------------------------------ softmax attention
+  - name: MHA
+    family: attention.softmax
+    params_formula: "2*d*n_h*d_h + 2*d*n_h*d_h"
+    flops_per_token_formula: "2*(4*d*n_h*d_h) + 4*n_h*d_h*t"
+    context_flops_formula: "4*n_h*d_h*t"
+    state_bytes_per_token_formula: "2*n_h*d_h*b"
+    decode_arith_intensity: "2/b  (~1 for bf16)"
+    prefill: "O(T^2) attention, compute-bound with FlashAttention; avg context FLOPs/token 2*n_h*d_h*T"
+    hyperparams: [n_h, d_h]
+    quality: "Reference quality. Largest KV cache."
+    notes: "Original Transformer/GPT-2/3, LLaMA-1."
+    source: "arXiv:1706.03762"
+    confidence: established
+
+  - name: MQA
+    family: attention.softmax
+    params_formula: "2*d*n_h*d_h + 2*d*d_h"
+    flops_per_token_formula: "2*(2*d*n_h*d_h + 2*d*d_h) + 4*n_h*d_h*t"
+    context_flops_formula: "4*n_h*d_h*t"
+    state_bytes_per_token_formula: "2*d_h*b"
+    decode_arith_intensity: "2*n_h/b"
+    prefill: "same as MHA"
+    hyperparams: [n_h, d_h]
+    quality: "Small quality loss vs MHA; some training instability reported."
+    notes: "PaLM, Gemma-1 2B, Falcon-7B, Griffin local attn."
+    source: "arXiv:1911.02150"
+    confidence: established
+
+  - name: GQA
+    family: attention.softmax
+    params_formula: "2*d*n_h*d_h + 2*d*n_kv*d_h"
+    flops_per_token_formula: "2*(2*d*n_h*d_h + 2*d*n_kv*d_h) + 4*n_h*d_h*t"
+    context_flops_formula: "4*n_h*d_h*t"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b"
+    decode_arith_intensity: "2*g/b  (= g for bf16)"
+    prefill: "same as MHA"
+    hyperparams: [n_h, n_kv, d_h]
+    quality: "Near-MHA for g<=8; default in Llama2-70B/3/4, Qwen, Gemma2+, gpt-oss (64q/8kv), Qwen3-Next (16q/2kv, d_h=256)."
+    notes: "Large head dim with few KV heads (Qwen3-Next/3.5 d_h=256) trades FLOPs for cache."
+    source: "arXiv:2305.13245"
+    confidence: established
+
+  - name: MLA
+    family: attention.softmax.latent
+    params_formula: "(d*d_cq + d_cq*n_h*(d_n+d_r) if d_cq>0 else d*n_h*(d_n+d_r)) + d*(d_c+d_r) + d_c*n_h*(d_n+d_v) + n_h*d_v*d"
+    flops_per_token_formula: "2*params + 2*n_h*(d_c+d_r)*t + 2*n_h*d_c*t"
+    context_flops_formula: "2*n_h*(d_c+d_r)*t + 2*n_h*d_c*t   (absorbed decode)"
+    state_bytes_per_token_formula: "(d_c + d_r)*b"
+    decode_arith_intensity: "~ n_h*(2*(d_c+d_r)+2*d_c)/((d_c+d_r)*b)  (~1.9*n_h for bf16; ~240 for DeepSeek n_h=128)"
+    prefill: "Run in expanded MHA form (qk dim d_n+d_r=192); heavy compute; absorption used for decode."
+    hyperparams: [n_h, d_c, d_r, d_cq, d_n, d_v]
+    quality: "DeepSeek-V2 ablation: MLA >= MHA > GQA > MQA. KV -93% vs DS-67B, 5.76x max throughput. Kimi K2 halved heads (128->64) for inference cost."
+    notes: "DeepSeek V2/V3/V3.2 (d_c=512, d_r=64, n_h=128, d_n=128, d_v=128, d_cq=1536); Kimi K2, Kimi Linear (NoPE variant), GLM-5, LongCat. Decode at n_h=128 is near the ridge of a 3090 Ti -> compute matters."
+    source: "arXiv:2405.04434; arXiv:2412.19437; HF deepseek-ai/DeepSeek-V3.2-Exp config"
+    confidence: primary
+
+  - name: MFA
+    family: attention.softmax.latent
+    params_formula: "d*r + r*n_h*d_h + 2*d*d_h + n_h*d_h*d"
+    flops_per_token_formula: "2*params + 4*n_h*d_h*t"
+    context_flops_formula: "4*n_h*d_h*t"
+    state_bytes_per_token_formula: "2*d_h*b"
+    decode_arith_intensity: "2*n_h/b"
+    prefill: "MQA-like"
+    hyperparams: [n_h, d_h, r]
+    quality: "Step-3: better quality/cost than MLA/GQA on mid-range accelerators (vendor analysis)."
+    notes: "Multi-Matrix Factorization Attention: 64 q heads, low-rank Q (~2048), single KV head of dim 256."
+    source: "arXiv:2507.19427"
+    confidence: secondary
+
+  - name: CrossLayerKVSharing
+    family: attention.softmax.modifier
+    params_formula: "removes 2*d*n_kv*d_h in consumer layers"
+    flops_per_token_formula: "base - 4*d*n_kv*d_h in consumer layers"
+    state_bytes_per_token_formula: "base / share_factor"
+    hyperparams: [share_factor, producer_layers]
+    quality: "Small loss at factor 2 (CLA paper); Hunyuan-Large CLA+GQA ~95% KV saving; Gemma 3n shares KV in upper layers; YOCO/SambaY share one cache."
+    notes: "Includes CLA, YOCO cross-decoder, Hymba cross-layer KV sharing."
+    source: "arXiv:2405.12981; arXiv:2411.02265; arXiv:2405.05254; arXiv:2411.13676"
+    confidence: established
+
+  - name: SlidingWindowAttention
+    family: attention.softmax.local
+    params_formula: "same as base (GQA/MQA)"
+    flops_per_token_formula: "proj_flops + 4*n_h*d_h*min(t, W)"
+    context_flops_formula: "4*n_h*d_h*min(t, W)"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b  (stored only for last W tokens; total per layer = 2*n_kv*d_h*b*min(t,W))"
+    decode_arith_intensity: "2*g/b"
+    prefill: "O(T*W)"
+    hyperparams: [W, local_global_ratio, placement, n_kv, d_h]
+    quality: "Gemma 3: ratios 1:1..7:1 and W down to 1024 nearly PPL-neutral. Pure SWA fails retrieval. Tiny W (128) works with sinks + global layers (gpt-oss 1:1, MiMo-V2-Flash 5:1). SWA retrofit by CPT failed for MiniMax M2."
+    notes: "Mistral 7B (4096), Gemma 2 (4096, 1:1), Gemma 3 (1024, 5:1), Gemma 4 (512/1024, 5:1 or 4:1), OLMo 3 (3:1), gpt-oss (128, 1:1), MiMo-V2-Flash (128, 5:1)."
+    source: "arXiv:2310.06825; arXiv:2408.00118; arXiv:2503.19786; arXiv:2508.10925; arXiv:2601.02780"
+    confidence: primary
+
+  - name: ChunkedLocalAttention
+    family: attention.softmax.local
+    params_formula: "same as base"
+    flops_per_token_formula: "proj_flops + 4*n_h*d_h*(t % C + 1)"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b  (only current chunk retained)"
+    hyperparams: [C, ratio]
+    quality: "Paired with global NoPE layers (iRoPE) in Llama 4."
+    notes: "Block-diagonal; cheaper bookkeeping than rolling SWA."
+    source: "Meta Llama 4 blog (2025)"
+    confidence: established
+
+  - name: AttentionSink
+    family: attention.softmax.modifier
+    params_formula: "n_h"
+    flops_per_token_formula: "~n_h"
+    state_bytes_per_token_formula: "0"
+    hyperparams: [sink_type]
+    quality: "Stabilizes streaming/SWA; gpt-oss learned per-head sink logits; MiMo-V2 learnable sink bias for W=128."
+    notes: "Alternatives: keep first tokens (StreamingLLM), meta tokens (Hymba), gated attention (removes sink need)."
+    source: "arXiv:2309.17453; arXiv:2508.10925; arXiv:2601.02780"
+    confidence: primary
+
+  - name: GatedAttentionOutputGate
+    family: attention.softmax.modifier
+    params_formula: "d*n_h*d_h  (elementwise)  |  d*n_h (headwise)"
+    flops_per_token_formula: "2*d*n_h*d_h + n_h*d_h"
+    state_bytes_per_token_formula: "0"
+    hyperparams: [gate_granularity, activation]
+    quality: "Head-specific elementwise sigmoid gate on SDPA output: ~-0.2 PPL, ~+2 MMLU on 15B MoE (3.5T tok), removes attention sink & massive activations, allows larger LR, better length extrapolation."
+    notes: "Used in Qwen3-Next/Qwen3.5 full-attention layers. Linear-attn layers (GDN/KDA) also use output gates."
+    source: "arXiv:2505.06708"
+    confidence: primary
+
+  - name: LogitSoftcap
+    family: attention.softmax.modifier
+    params_formula: "0"
+    flops_per_token_formula: "~3*n_h*t (tanh on logits) + ~3*V (final logits)"
+    state_bytes_per_token_formula: "0"
+    hyperparams: [attn_cap, final_cap]
+    quality: "Gemma 2 (50/30). Replaced by QK-norm in Gemma 3; hurts fused-kernel availability."
+    notes: "c*tanh(x/c)."
+    source: "arXiv:2408.00118; arXiv:2503.19786"
+    confidence: established
+
+  - name: KEqualsV
+    family: attention.softmax.modifier
+    params_formula: "-d*n_kv*d_h"
+    flops_per_token_formula: "base - 2*d*n_kv*d_h"
+    state_bytes_per_token_formula: "n_kv*d_h*b"
+    hyperparams: [layers_applied]
+    quality: "Gemma 4 global layers; reportedly small quality cost."
+    notes: "Halves KV cache of global layers."
+    source: "Gemma 4 (secondary: newsletter.maartengrootendorst.com/p/a-visual-guide-to-gemma-4)"
+    confidence: secondary
+
+  - name: DifferentialAttention
+    family: attention.softmax.variant
+    params_formula: "base + 2*d*n_h*d_h (second Q,K)"
+    flops_per_token_formula: "base_proj + 2*d*n_h*d_h*2 + 8*n_h*d_h*t"
+    state_bytes_per_token_formula: "base + n_kv*d_h*b"
+    hyperparams: [lambda_init]
+    quality: "Less attention noise; rarely adopted in production."
+    notes: "Difference of two softmax maps."
+    source: "arXiv:2410.05258"
+    confidence: established
+
+  # ------------------------------------------------------------------ sparse / compressed attention
+  - name: NSA
+    family: attention.sparse
+    params_formula: "base_attn + compression_mlp(~2*l*d_h*d_h per kv head) + gate(3*d*n_h)"
+    flops_per_token_formula: "proj_flops + 4*n_h*d_h*(t/stride + n_sel*l_sel + W)"
+    context_flops_formula: "4*n_h*d_h*(t/16 + 16*64 + 512)"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b*(1 + 1/stride)  (full KV kept + compressed keys)"
+    decode_arith_intensity: "2*g/b on selected tokens; reads ~ t/16 + 1536 tokens instead of t"
+    prefill: "Up to ~9x fwd speedup at 64k"
+    hyperparams: [l_cmp, stride, l_sel, n_sel, W]
+    quality: "Matches/exceeds full attention on general, LongBench, needle; decode ~11.6x at 64k."
+    notes: "Three gated branches: compressed, selected, sliding. GQA-group-shared selection."
+    source: "arXiv:2502.11089"
+    confidence: primary
+
+  - name: DSA
+    family: attention.sparse
+    params_formula: "base_mla + d*H_I*d_I + d*d_I + d*H_I"
+    flops_per_token_formula: "base_proj + 2*H_I*d_I*t + 2*n_h*(d_c+d_r)*topk + 2*n_h*d_c*topk"
+    context_flops_formula: "2*H_I*d_I*t (indexer, FP8) + MLA over topk"
+    state_bytes_per_token_formula: "(d_c + d_r)*b + d_I*b_I"
+    decode_arith_intensity: "indexer ~2*H_I/b_I (=128 FLOP/B at fp8); attention as MLA on topk"
+    prefill: "Indexer O(T^2) but cheap; main attention O(T*topk)"
+    hyperparams: [H_I, d_I, topk, indexer_dtype, share_across_layers]
+    quality: "V3.2-Exp parity with V3.1 on benchmarks; introduced by CPT (dense warmup then sparse)."
+    notes: "DeepSeek V3.2: H_I=64, d_I=128, topk=2048. GLM-5 uses MLA+DSA; GLM-5.2 IndexShare reuses top-k across layers; Tencent Hy4 'Gated DSA + IndexCache' (secondary)."
+    source: "HF deepseek-ai/DeepSeek-V3.2-Exp config; GLM-5 NeMo docs (secondary)"
+    confidence: primary
+
+  - name: CSA_HCA
+    family: attention.sparse.compressed
+    params_formula: "MQA-style attn + compressor (gated pooling) + FP4 indexer (CSA only) + SWA branch"
+    flops_per_token_formula: "proj + 4*n_h*d_h*(topk_blocks_tokens + W)  [CSA]  |  proj + 4*n_h*d_h*(t/128 + W) [HCA]"
+    state_bytes_per_token_formula: "d_h*b/4 [CSA, 4x compressed] | d_h*b/128 [HCA] (+ raw window W)"
+    hyperparams: [csa_ratio, hca_ratio, topk, W, layer_pattern]
+    quality: "DeepSeek-V4: at 1M ctx Pro uses ~27% FLOPs and ~10% KV of V3.2; MRCR 8-needle >0.82 to 256K."
+    notes: "Alternating CSA (4x) / HCA (128x) layers, single KV head (head dim 512 reported), FP8 KV with BF16 RoPE dims."
+    source: "huggingface.co/blog/deepseekv4; HF deepseek-ai/DeepSeek-V4-Pro"
+    confidence: secondary
+
+  - name: MoBA
+    family: attention.sparse
+    params_formula: "0 extra"
+    flops_per_token_formula: "proj + 2*n_h*d_h*(t/B_blk) + 4*n_h*d_h*k_blk*B_blk"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b (+ block mean keys)"
+    hyperparams: [B_blk, k_blk]
+    quality: "Near full-attention LM loss; deployed for Kimi long context."
+    notes: "Parameter-free gating on mean-pooled block keys; current block always attended."
+    source: "arXiv:2502.13189"
+    confidence: primary
+
+  - name: MSA_MiniMax
+    family: attention.sparse
+    params_formula: "GQA + index branch"
+    flops_per_token_formula: "proj + index_cost(t) + 4*n_h*d_h*selected_tokens"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b"
+    hyperparams: [block_size, topk_blocks, dense_warmup_tokens]
+    quality: "Reported >9x prefill, >15x decode at 1M vs M2 (vendor)."
+    notes: "MiniMax M3 (Jun 2026); full attention for first 40B training tokens."
+    source: "secondary: arxiviq.substack.com/p/minimax-sparse-attention"
+    confidence: secondary
+
+  # ------------------------------------------------------------------ linear attention / recurrent
+  - name: RetNet
+    family: linear_attention
+    params_formula: "4*d*d + d*d  (q,k,v,o + output gate; v often 2x wide)"
+    flops_per_token_formula: "2*params + 4*n_h*d_k*d_v_lin"
+    state_bytes_per_token_formula: "0"
+    fixed_state_bytes_formula: "n_h*d_k*d_v_lin*b_s"
+    decode_arith_intensity: "~1/b_s (state read+write)"
+    prefill: "chunkwise parallel (matmul)"
+    hyperparams: [n_h, d_k, d_v_lin, gamma_schedule]
+    quality: "Data-independent decay -> weak recall; superseded by gated variants."
+    notes: "S = gamma*S + v k^T"
+    source: "arXiv:2307.08621"
+    confidence: established
+
+  - name: GLA
+    family: linear_attention
+    params_formula: "4*d*d + d*r + r*n_h*d_k"
+    flops_per_token_formula: "2*params + 4*n_h*d_k*d_v_lin"
+    state_bytes_per_token_formula: "0"
+    fixed_state_bytes_formula: "n_h*d_k*d_v_lin*b_s"
+    prefill: "chunkwise (flash-linear-attention)"
+    hyperparams: [n_h, d_k, d_v_lin, r]
+    quality: "Better than RetNet; in hybrid study GLA 3:1 RULER 0.365 vs GDN 0.440."
+    notes: "S = diag(alpha_t) S + v k^T, data-dependent per-key-channel decay."
+    source: "arXiv:2312.06635; arXiv:2507.06457"
+    confidence: established
+
+  - name: LightningAttention
+    family: linear_attention
+    params_formula: "4*d*d + gate d*d"
+    flops_per_token_formula: "2*params + 4*n_h*d_k*d_v_lin"
+    state_bytes_per_token_formula: "0"
+    fixed_state_bytes_formula: "n_h*d_k*d_v_lin*b_s"
+    prefill: "intra-block masked quadratic + inter-block recurrence tiles"
+    hyperparams: [n_h, d_h, block_size, decay]
+    quality: "MiniMax-01/M1 7:1 hybrid matched softmax at small scale; MiniMax M2 blog: multi-hop reasoning deficits at scale, precision-sensitive state."
+    notes: "TransNormer lineage; also Ring-linear (Ant)."
+    source: "arXiv:2401.04658; arXiv:2501.08313; MiniMax M2 blog"
+    confidence: primary
+
+  - name: DeltaNet
+    family: linear_attention.delta
+    params_formula: "4*d*d + d*n_h + conv(3*d*K)"
+    flops_per_token_formula: "2*params + 6*n_h*d_k*d_v_lin"
+    state_bytes_per_token_formula: "0"
+    fixed_state_bytes_formula: "n_h*d_k*d_v_lin*b_s"
+    prefill: "chunkwise via WY/UT transform"
+    hyperparams: [n_h, d_k, d_v_lin, K]
+    quality: "Strong associative recall, no forgetting -> state saturation."
+    notes: "S = S (I - beta k k^T) + beta v k^T"
+    source: "arXiv:2406.06484"
+    confidence: established
+
+  - name: GatedDeltaNet
+    family: linear_attention.delta
+    params_formula: "d*(2*n_k*d_k + 2*n_v*d_v_lin + 2*n_v) + K*(2*n_k*d_k + n_v*d_v_lin) + n_v*d_v_lin*d + d_v_lin"
+    flops_per_token_formula: "2*(d*(2*n_k*d_k + 2*n_v*d_v_lin + 2*n_v) + n_v*d_v_lin*d) + 2*K*(2*n_k*d_k + n_v*d_v_lin) + 6*n_v*d_k*d_v_lin"
+    state_bytes_per_token_formula: "0"
+    fixed_state_bytes_formula: "n_v*d_k*d_v_lin*b_s + (K-1)*(2*n_k*d_k + n_v*d_v_lin)*b"
+    decode_arith_intensity: "~0.75 FLOP/B (fp32 state), t-independent"
+    prefill: "chunkwise, tensor cores (fla); O(T*(C*d_k + d_k*d_v_lin)) per head"
+    hyperparams: [n_k, n_v, d_k, d_v_lin, K, output_gate, output_norm]
+    quality: "Best pure linear at 340M-1.3B; GDN 3:1 hybrid RULER 0.440 > Transformer 0.423 (2507.06457). Olmo Hybrid 3:1: 2x token efficiency on MMLU, RULER@64k 85.0 vs 70.9."
+    notes: "S = alpha S (I - beta k k^T) + beta v k^T. Qwen3-Next/3.5: n_k=16, n_v=32, d_k=d_v=128, K=4 -> 2 MB fp32 state/layer. Breakeven vs GQA(8kv,128,bf16)=4KB/token at t~512."
+    source: "arXiv:2412.06464; HF Qwen/Qwen3-Next-80B-A3B-Instruct, Qwen/Qwen3.5-9B configs; allenai.org/blog/olmohybrid"
+    confidence: primary
+
+  - name: KDA
+    family: linear_attention.delta
+    params_formula: "GatedDeltaNet params + d*r + r*n_h*d_k  (channel-wise decay via low-rank)"
+    flops_per_token_formula: "GatedDeltaNet flops + 2*(d*r + r*n_h*d_k)"
+    state_bytes_per_token_formula: "0"
+    fixed_state_bytes_formula: "n_h*d_k*d_v_lin*b_s + conv_state"
+    prefill: "specialized constrained-DPLR chunk kernel (~2x faster than general DPLR)"
+    hyperparams: [n_h, d_k, d_v_lin, K, r, ratio_to_full]
+    quality: "Kimi Linear 3:1 KDA:MLA beats full MLA (PPL 5.65 vs 5.77; sweep 1:1 5.66, 7:1 5.70, 15:1 5.82); 6.3x TPOT at 1M; -75% KV. Output gate and conv ablated as important."
+    notes: "Kimi Delta Attention = GDN with per-channel forget gate. Kimi Linear: 32 heads x 128, K=4, 20 KDA + 7 MLA(NoPE) of 27 layers. Reportedly basis of Kimi K3 (secondary)."
+    source: "arXiv:2510.26692; HF moonshotai/Kimi-Linear-48B-A3B-Instruct config"
+    confidence: primary
+
+  - name: RWKV7
+    family: linear_attention.delta
+    params_formula: "~4*d*d + lora_ranks*d*6  (time-mix) ; channel-mix 2*d*4*d separate"
+    flops_per_token_formula: "2*params + 6*d*64"
+    state_bytes_per_token_formula: "0"
+    fixed_state_bytes_formula: "64*d*b_s + 2*d*b"
+    prefill: "chunked"
+    hyperparams: [head_size(64), lora_ranks]
+    quality: "Competitive at <=3B multilingual; theoretically recognizes all regular languages."
+    notes: "Generalized delta rule, vector decay w_t, vector in-context lr a_t; token shift."
+    source: "arXiv:2503.14456"
+    confidence: established
+
+  - name: Mamba1
+    family: ssm
+    params_formula: "2*e*d*d + e*d*K + e*d*(dt_rank + 2*N) + dt_rank*e*d + e*d*N + e*d*d"
+    flops_per_token_formula: "2*(3*e*d*d + e*d*(dt_rank+2*N) + dt_rank*e*d) + 2*e*d*K + 6*e*d*N"
+    state_bytes_per_token_formula: "0"
+    fixed_state_bytes_formula: "e*d*N*b_s + e*d*(K-1)*b"
+    prefill: "parallel selective scan (CUDA cores, no tensor cores)"
+    hyperparams: [e, N, K, dt_rank]
+    quality: "Weak in-context recall/copying; Jamba 1:7 hybrid."
+    notes: "e=2, N=16, K=4 typical."
+    source: "arXiv:2312.00752"
+    confidence: established
+
+  - name: Mamba2
+    family: ssm
+    params_formula: "d*(2*e*d + 2*G*N + H) + K*(e*d + 2*G*N) + 2*H + e*d + e*d*d"
+    flops_per_token_formula: "2*(d*(2*e*d + 2*G*N + H) + e*d*d) + 2*K*(e*d + 2*G*N) + 6*e*d*N"
+    state_bytes_per_token_formula: "0"
+    fixed_state_bytes_formula: "e*d*N*b_s + (K-1)*(e*d + 2*G*N)*b"
+    decode_arith_intensity: "~0.75 FLOP/B (fp32 state)"
+    prefill: "SSD chunked matmuls (tensor cores)"
+    hyperparams: [e, N, P, G, K]
+    quality: "8B Mamba-2-Hybrid with ~7% attention beat Transformer (+2.65 avg, 12 tasks). Nemotron-H ~8% attn ~3x speed; Nemotron 3 Nano 3.3x vs Qwen3-30B-A3B. Falcon-H1 parallel 2:1:5. MiniMax reports GDN/Mamba2 variants did not beat full attn at scale (secondary)."
+    notes: "Scalar decay per head; N 64-256, P=64. d=4096,e=2,N=128 -> 4 MB fp32 state/layer."
+    source: "arXiv:2405.21060; arXiv:2406.07887; arXiv:2504.03624; arXiv:2512.20848; arXiv:2507.22448"
+    confidence: primary
+
+  - name: RG_LRU
+    family: ssm
+    params_formula: "2*d*d_rnn + 2*d_rnn*d_rnn/blocks + d_rnn*K + d_rnn*d + d_rnn"
+    flops_per_token_formula: "2*params + ~10*d_rnn"
+    state_bytes_per_token_formula: "0"
+    fixed_state_bytes_formula: "d_rnn*b_s + (K-1)*d_rnn*b"
+    prefill: "linear scan"
+    hyperparams: [d_rnn, K]
+    quality: "Griffin 2 recurrent : 1 local MQA (W=2048) matched Llama-2 with fewer tokens."
+    notes: "Hawk/Griffin/RecurrentGemma."
+    source: "arXiv:2402.19427; arXiv:2404.07839"
+    confidence: established
+
+  - name: JetBlock
+    family: linear_attention.delta
+    params_formula: "GatedDeltaNet params (no static q/k conv) + kernel_generator(d*r + r*n_v*K)"
+    flops_per_token_formula: "GatedDeltaNet flops + 2*(d*r + r*n_v*K)"
+    state_bytes_per_token_formula: "0"
+    fixed_state_bytes_formula: "n_v*d_k*d_v_lin*b_s + (K-1)*n_v*d_v_lin*b"
+    hyperparams: [n_k, n_v, d_k, d_v_lin, K, r]
+    quality: "Beats Mamba2 and GDN in controlled PostNAS comparison; Jet-Nemotron-2B 47x decode at 64k vs Qwen3-1.7B with >= accuracy."
+    notes: "Dynamic (input-conditioned) causal conv kernels on V. Search over dims at fixed KV/state budget."
+    source: "arXiv:2508.15884"
+    confidence: primary
+
+  - name: ShortConvLIV
+    family: conv
+    params_formula: "3*d*d + d*K  (in-proj to B,C,x; depthwise conv; out-proj)"
+    flops_per_token_formula: "6*d*d + 2*d*K + 2*d"
+    state_bytes_per_token_formula: "0"
+    fixed_state_bytes_formula: "d*(K-1)*b"
+    prefill: "trivially parallel depthwise conv"
+    hyperparams: [K, gating]
+    quality: "LFM2 HW-in-the-loop search: with a few GQA layers, gated short convs >= SSM/linear attn on quality-latency-memory. LFM2-1.2B: 10 conv (K=3) + 6 GQA."
+    notes: "y = out_proj(C * conv_K(B * x)). Tiny state -> ideal for memory-bound decode."
+    source: "HF LiquidAI/LFM2-1.2B config; secondary: lilting.ch/en/articles/lfm-hybrid-architecture"
+    confidence: primary
+
+  - name: CanonConv
+    family: conv
+    params_formula: "d*K  (depthwise, residual)"
+    flops_per_token_formula: "2*d*K + d"
+    state_bytes_per_token_formula: "0"
+    fixed_state_bytes_formula: "d*(K-1)*b"
+    hyperparams: [K, positions(A,B,C,D)]
+    quality: "Physics of LM 4.1: large gains in reasoning depth for Transformers and linear models; NoPE+Canon ~ RoPE."
+    notes: "Also: short conv on q/k/v in GDN/KDA/Mamba (K=4) and on K/V in Baichuan-M1."
+    source: "arXiv:2512.17351; arXiv:2502.12671"
+    confidence: primary
+
+  - name: GatedMemoryUnit
+    family: memory_sharing
+    params_formula: "2*d*d_m"
+    flops_per_token_formula: "4*d*d_m"
+    state_bytes_per_token_formula: "0 (reuses memory of an earlier SSM/attn layer)"
+    hyperparams: [source_layer, d_m]
+    quality: "SambaY / Phi-4-mini-flash: up to ~10x decode throughput on long generation."
+    notes: "Cross-decoder layers read gated memory instead of own attention."
+    source: "arXiv:2507.06607"
+    confidence: established
+
+  # ------------------------------------------------------------------ channel mixers
+  - name: MLP_GELU
+    family: ffn
+    params_formula: "2*d*f"
+    flops_per_token_formula: "4*d*f"
+    state_bytes_per_token_formula: "0"
+    hyperparams: [f, activation]
+    quality: "Baseline; GLU variants better at iso-params."
+    notes: "f=4d classic; ReLU^2 (RWKV, Primer) gives activation sparsity."
+    source: "arXiv:1706.03762"
+    confidence: established
+
+  - name: SwiGLU
+    family: ffn.glu
+    params_formula: "3*d*f"
+    flops_per_token_formula: "6*d*f"
+    state_bytes_per_token_formula: "0"
+    hyperparams: [f, activation(silu|gelu), clamp]
+    quality: "Consistently better than ReLU/GELU MLP at iso-params; universal since PaLM/LLaMA. GeGLU in Gemma. gpt-oss clamps (limit 7)."
+    notes: "Decode bytes = 3*d*f*b_w."
+    source: "arXiv:2002.05202"
+    confidence: established
+
+  - name: MoE
+    family: ffn.moe
+    params_formula: "E*3*d*f_e + d*E + s*3*d*f_s"
+    flops_per_token_formula: "6*d*(k*f_e + s*f_s) + 2*d*E"
+    state_bytes_per_token_formula: "0"
+    decode_arith_intensity: "~1 FLOP/B at batch 1 on active experts (bf16); bytes read = (k*f_e + s*f_s)*3*d*b_w"
+    hyperparams: [E, k, f_e, s, f_s, router(softmax|sigmoid), balancing(aux|bias), n_group, topk_group, first_k_dense, moe_layer_freq]
+    quality: "Fine-grained > coarse (2402.07871, DeepSeekMoE). K2: more experts at fixed active keeps lowering loss. Ling 2.0: ~7x efficiency leverage at 1/32 activation. Aux-loss-free bias balancing beats aux loss."
+    notes: "Examples: Mixtral 8 top-2; DS-V3 256 top-8 +1 shared (f_e=2048); K2 384 top-8 +1; Qwen3 128 top-8 no shared; Qwen3-Next 512 top-10 +1 (f_e=512); gpt-oss-20b 32 top-4; Kimi Linear 256 top-8 +1 (f_e=1024); Nemotron 3 Nano 128 top-6 +2 shared. 3090Ti: VRAM ~ total, bandwidth ~ active."
+    source: "arXiv:2401.06066; arXiv:2412.19437; arXiv:2507.20534; arXiv:2408.15664; arXiv:2402.07871"
+    confidence: primary
+
+  - name: SharedExpert
+    family: ffn.moe.modifier
+    params_formula: "s*3*d*f_s"
+    flops_per_token_formula: "6*d*s*f_s"
+    state_bytes_per_token_formula: "0"
+    hyperparams: [s, f_s]
+    quality: "Captures common knowledge, stabilizes routing; Qwen3 dropped it, most others keep 1."
+    notes: "Always read at decode."
+    source: "arXiv:2401.06066"
+    confidence: established
+
+  - name: ZeroComputationExperts
+    family: ffn.moe.modifier
+    params_formula: "0 (n_zero identity experts in router: + d*n_zero)"
+    flops_per_token_formula: "6*d*k_real*f_e (k_real varies per token)"
+    state_bytes_per_token_formula: "0"
+    hyperparams: [n_zero, target_active, bias_controller]
+    quality: "LongCat-Flash: 18.6-31.3B active (mean ~27B) of 560B; adaptive compute."
+    notes: "512 FFN + 256 zero experts. Paired with ScMoE (shortcut-connected MoE) for comm overlap."
+    source: "arXiv:2509.01322"
+    confidence: primary
+
+  - name: LatentMoE
+    family: ffn.moe.variant
+    params_formula: "2*d*l + E*3*l*f_e + l*E"
+    flops_per_token_formula: "4*d*l + 6*l*k*f_e + 2*l*E"
+    state_bytes_per_token_formula: "0"
+    hyperparams: [l, E, k, f_e]
+    quality: "Nemotron 3 Super/Ultra: more/finer experts at same bytes/comm."
+    notes: "Tokens projected to latent dim l before experts."
+    source: "arXiv:2512.20856"
+    confidence: secondary
+
+  - name: MatFormerFFN
+    family: ffn.elastic
+    params_formula: "3*d*f_max"
+    flops_per_token_formula: "6*d*f_active"
+    state_bytes_per_token_formula: "0"
+    hyperparams: [f_levels]
+    quality: "Gemma 3n: nested sub-models extracted for free."
+    notes: "Useful for per-GPU size ladders."
+    source: "arXiv:2310.07707"
+    confidence: established
+
+  - name: MixtureOfDepths
+    family: routing.depth
+    params_formula: "d"
+    flops_per_token_formula: "capacity_frac * block_flops + 2*d"
+    state_bytes_per_token_formula: "capacity_frac * base"
+    hyperparams: [capacity_frac, layers]
+    quality: "Iso-FLOP gains in paper; rare in production."
+    notes: "Token skipping per block."
+    source: "arXiv:2404.02258"
+    confidence: established
+
+  # ------------------------------------------------------------------ norms / residual
+  - name: RMSNorm
+    family: norm
+    params_formula: "d"
+    flops_per_token_formula: "4*d"
+    state_bytes_per_token_formula: "0"
+    hyperparams: [eps, zero_centered, weight_decay, plus_one]
+    quality: "~LayerNorm quality, cheaper. Zero-centered+WD (Qwen3-Next) for stability."
+    notes: "Memory-bound elementwise: fuse with residual/next GEMV."
+    source: "arXiv:1910.07467"
+    confidence: established
+
+  - name: SandwichNorm
+    family: norm.placement
+    params_formula: "2*d per sublayer"
+    flops_per_token_formula: "8*d per sublayer"
+    state_bytes_per_token_formula: "0"
+    hyperparams: [placement(pre|post|pre+post|output)]
+    quality: "Gemma 2/3 pre+post; OLMo 2 output-norm (x + Norm(F(x))) removed loss spikes."
+    notes: "Placement variants: pre-LN (GPT-2+), post-LN (orig), sandwich, reordered."
+    source: "arXiv:2408.00118; arXiv:2501.00656"
+    confidence: established
+
+  - name: QKNorm
+    family: norm
+    params_formula: "2*d_h"
+    flops_per_token_formula: "4*(n_h + n_kv)*d_h"
+    state_bytes_per_token_formula: "0"
+    hyperparams: [eps]
+    quality: "Prevents logit growth; replaced softcapping (Gemma 3); standard in Qwen3, OLMo 2, GLM-4.5, Ling 2.0. MuonClip (QK-clip) is an optimizer-side alternative (K2)."
+    notes: "Applied per head before RoPE."
+    source: "arXiv:2302.05442; arXiv:2503.19786; arXiv:2505.09388"
+    confidence: established
+
+  - name: HyperConnections_mHC
+    family: residual
+    params_formula: "~n_streams^2 + 2*n_streams*d (dynamic variant)"
+    flops_per_token_formula: "~2*n_streams^2*d"
+    state_bytes_per_token_formula: "0"
+    hyperparams: [n_streams, manifold_constraint]
+    quality: "mHC used in DeepSeek-V4 for signal-propagation stability; HC (ByteDance) improves convergence."
+    notes: "n_streams x residual activation memory/bandwidth (matters at decode for small models)."
+    source: "arXiv:2409.19606; HF deepseek-ai/DeepSeek-V4-Pro"
+    confidence: secondary
+
+  - name: AttentionResiduals
+    family: residual
+    params_formula: "~d per layer (depth query)"
+    flops_per_token_formula: "~2*n_blocks*d per layer"
+    state_bytes_per_token_formula: "0"
+    hyperparams: [n_blocks]
+    quality: "Kimi AttnRes on Kimi Linear 48B: reported GPQA/HumanEval gains (secondary numbers)."
+    notes: "Softmax attention over previous layer/block outputs replacing fixed residual sum; Block AttnRes O(N*d)."
+    source: "arXiv:2603.15031"
+    confidence: secondary
+
+  # ------------------------------------------------------------------ positions
+  - name: RoPE
+    family: position
+    params_formula: "0"
+    flops_per_token_formula: "3*(n_h + n_kv)*d_r"
+    state_bytes_per_token_formula: "0"
+    hyperparams: [theta, rope_fraction, scaling(yarn|ntk|llama3|longrope), mrope_sections]
+    quality: "Default; theta 10k-10M; YaRN for extension."
+    notes: "Partial RoPE: Qwen3-Next/3.5 0.25, GLM, Ling, Phi-2. Decoupled RoPE in MLA. p-RoPE on Gemma 4 global layers (secondary)."
+    source: "arXiv:2104.09864; arXiv:2309.00071"
+    confidence: established
+
+  - name: NoPE
+    family: position
+    params_formula: "0"
+    flops_per_token_formula: "0"
+    state_bytes_per_token_formula: "0"
+    hyperparams: [nope_layer_period]
+    quality: "SmolLM3 1/4 NoPE: better long ctx, no short regression; Llama 4 iRoPE global NoPE; Kimi Linear MLA all NoPE (KDA supplies position); Jamba no PE."
+    notes: "Works best when other layers carry position (RoPE local, conv, recurrence)."
+    source: "arXiv:2305.19466; huggingface.co/blog/smollm3; arXiv:2510.26692"
+    confidence: primary
+
+  - name: ALiBi
+    family: position
+    params_formula: "0"
+    flops_per_token_formula: "n_h*t"
+    state_bytes_per_token_formula: "0"
+    hyperparams: [slopes]
+    quality: "Legacy (BLOOM, Baichuan2-13B)."
+    notes: ""
+    source: "arXiv:2108.12409"
+    confidence: established
+
+  # ------------------------------------------------------------------ embeddings / heads / misc
+  - name: InputEmbedding
+    family: embedding
+    params_formula: "V*d"
+    flops_per_token_formula: "0"
+    state_bytes_per_token_formula: "0"
+    hyperparams: [V, scale(sqrt_d|mup)]
+    quality: "Bigger vocab -> fewer tokens per text (Llama3 128k, Qwen3.5 248k, gpt-oss 201k)."
+    notes: "Only one row read per token at decode -> nearly free bandwidth; Over-tokenized Transformer and Gemma 3n PLE exploit this."
+    source: "arXiv:2407.21783"
+    confidence: established
+
+  - name: LMHead
+    family: embedding
+    params_formula: "V*d  (0 extra if tied)"
+    flops_per_token_formula: "2*V*d"
+    state_bytes_per_token_formula: "0"
+    hyperparams: [V, tied, quantized, NormHead]
+    quality: "Tying standard <=4B (Gemma, SmolLM, Llama 3.2, Qwen small). NormHead (Baichuan 2) stabilizes."
+    notes: "Full read every decode step: for V=248k,d=1024 that's 254M params - dominates small-model decode bandwidth."
+    source: "arXiv:2309.10305"
+    confidence: established
+
+  - name: MTPHead
+    family: speculative
+    params_formula: "2*d*d + block_params + 2*d (shares embedding & LM head)"
+    flops_per_token_formula: "train: + one block per depth; inference (draft): block_flops + 2*V*d per drafted token"
+    state_bytes_per_token_formula: "KV of the MTP block (one layer)"
+    hyperparams: [depth, block_type(full|SWA), ffn(dense|moe)]
+    quality: "DS-V3: 85-90% 2nd-token acceptance -> ~1.8x TPS. MiMo-V2-Flash 3 layers: acceptance 3.6, 2.6x decode. Also improves pretraining signal."
+    notes: "Qwen3-Next/3.5 (1 layer), GLM-4.5, Ling 2.0, Nemotron 3, DS-V4. Speculative verification uses idle compute in memory-bound decode -> strong lever on 3090 Ti."
+    source: "arXiv:2412.19437; arXiv:2601.02780; arXiv:2404.19737"
+    confidence: primary
+
+  - name: MetaTokens
+    family: memory
+    params_formula: "M*d"
+    flops_per_token_formula: "prefill +M tokens once"
+    state_bytes_per_token_formula: "M * kv_bytes_per_token (fixed)"
+    hyperparams: [M]
+    quality: "Hymba: learned prefix acts as sink/memory; improves recall."
+    notes: "M=128 in Hymba."
+    source: "arXiv:2411.13676"
+    confidence: established
+
+  - name: ParallelHybridHeads
+    family: hybrid.intra_layer
+    params_formula: "attn_params(n_h_attn) + ssm_params(channels_ssm) + mixing"
+    flops_per_token_formula: "sum of branches"
+    state_bytes_per_token_formula: "attn KV of attention branch"
+    fixed_state_bytes_formula: "SSM state of SSM branch"
+    hyperparams: [attn_fraction, ssm_fraction, mlp_fraction]
+    quality: "Hymba: parallel > sequential. Falcon-H1 SSM:attn:MLP ~2:1:5; more attention channels hurt (secondary)."
+    notes: "Alternative to inter-layer hybrid ratios."
+    source: "arXiv:2411.13676; arXiv:2507.22448"
+    confidence: primary
+
+  - name: SharedAttentionBlock
+    family: hybrid.weight_sharing
+    params_formula: "one attn+MLP block (+ LoRA per invocation)"
+    flops_per_token_formula: "block_flops * n_invocations"
+    state_bytes_per_token_formula: "kv_per_token * n_invocations"
+    hyperparams: [period, n_shared_blocks, lora_rank]
+    quality: "Zamba/Zamba2: param-efficient global mixing in Mamba backbone."
+    notes: "MobileLLM block-wise repeat is the same idea for dense small models (weights stay hot in cache)."
+    source: "arXiv:2405.16712; arXiv:2402.14905"
+    confidence: established

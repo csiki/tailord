@@ -1,0 +1,403 @@
+<title>OOpS_3090ti_txt</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one 760px reading column; spec sheet + charts sit full column width; tables scroll inside their own boxes */
+:root{
+  --bg:#f6f7f6; --panel:#ffffff; --ink:#151a18; --ink-2:#4a5450; --ink-3:#77817c; --rule:#dde2df;
+  --accent:#0e6b5c; --series:#2a78d6; --ref:#8a948f; --good:#1f7a3a; --warn:#a15c00;
+  --display:"Archivo",ui-sans-serif,system-ui,sans-serif; --body:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#121614; --panel:#1a1f1d; --ink:#eaeeec; --ink-2:#b4bdb9; --ink-3:#86908b; --rule:#2c3431;
+  --accent:#4cc3ab; --series:#3987e5; --ref:#7d8883; --good:#5cc27a; --warn:#e0a24a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121614; --panel:#1a1f1d; --ink:#eaeeec; --ink-2:#b4bdb9; --ink-3:#86908b; --rule:#2c3431;
+  --accent:#4cc3ab; --series:#3987e5; --ref:#7d8883; --good:#5cc27a; --warn:#e0a24a; color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font:15px/1.6 var(--body)}
+.wrap{max-width:760px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:40px 64px;display:flex;flex-direction:column;gap:44px}
+h1,h2,h3{font-family:var(--display);font-stretch:85%;text-wrap:balance;margin:0;line-height:1.15}
+h1{font-size:clamp(30px,6vw,46px);font-weight:800;letter-spacing:-.01em}
+h2{font-size:22px;font-weight:700}
+h3{font-size:15px;font-weight:700;font-stretch:90%}
+p{margin:0;max-width:66ch}
+.eyebrow{font:500 11px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+section{display:flex;flex-direction:column;gap:14px}
+.lede{font-size:17px;color:var(--ink-2)}
+.mono,code{font-family:var(--mono);font-size:.92em}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);border-radius:6px;overflow:hidden}
+.stat{background:var(--panel);padding:14px 14px 12px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.stat b{font:700 26px/1.1 var(--display);font-stretch:80%;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--ink-3)}
+@media (max-width:560px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.box{background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:16px}
+.tbl{overflow-x:auto;border:1px solid var(--rule);border-radius:6px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font:500 11px/1.3 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td.n{text-align:right;white-space:nowrap;font-family:var(--mono);font-size:12.5px}
+th.n{text-align:right}
+.hl td{background:color-mix(in srgb,var(--accent) 9%,transparent)}
+.pill{display:inline-block;font:500 11px/1.6 var(--mono);padding:0 7px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}
+.pill.good{color:var(--good)} .pill.warn{color:var(--warn)} .pill.mut{color:var(--ink-3)}
+.spec{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 18px;font-size:14px}
+.spec dt{font:500 12px/1.7 var(--mono);color:var(--ink-3)}
+.spec dd{margin:0}
+.stack{display:flex;flex-direction:column;gap:3px;font:500 12px/1 var(--mono)}
+.layer{display:flex;align-items:center;gap:8px;min-width:0}
+.layer .blk{flex:1;padding:7px 10px;border-radius:3px;border:1px solid var(--rule);background:var(--bg);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.layer .blk.att{border-color:var(--accent);color:var(--accent)}
+.layer .x{color:var(--ink-3);width:34px;text-align:right}
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart text{fill:var(--ink-3);font:11px var(--mono)}
+.chart .lbl{fill:var(--ink-2);font:500 11.5px var(--body)}
+.tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--rule);border-radius:4px;padding:6px 9px;font:12px/1.4 var(--mono);color:var(--ink);box-shadow:0 2px 8px rgb(0 0 0/.12);white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--ink-2)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.rules{display:flex;flex-direction:column;gap:10px;margin:0;padding:0;list-style:none}
+.rules li{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;align-items:baseline}
+.rules .eps{font:600 13px var(--mono);text-align:right;font-variant-numeric:tabular-nums}
+.note{font-size:13px;color:var(--ink-3)}
+ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;max-width:66ch}
+.bar{height:22px;display:flex;border-radius:3px;overflow:hidden;gap:2px}
+.bar div{height:100%;min-width:2px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+
+<div class="wrap">
+<header style="display:flex;flex-direction:column;gap:14px">
+  <div class="eyebrow">OOpS · RTX 3090 Ti · simulation run 1</div>
+  <h1>OOpS_3090ti_txt</h1>
+  <p class="lede">The architecture that maximizes dense-equivalent capacity per microsecond of decode time on a single RTX 3090 Ti, found by searching 44,000 Qwen3-Next-derived designs through a calibrated SM-level megakernel simulator.</p>
+  <div class="stats">
+    <div class="stat"><b>1,240</b><span>tok/s, batch 1, 8k ctx</span></div>
+    <div class="stat"><b>17.3B</b><span>dense-equivalent capacity</span></div>
+    <div class="stat"><b>8.4×</b><span>faster than Qwen3-30B-A3B in llama.cpp</span></div>
+    <div class="stat"><b>21.9 GB</b><span>of 22 GB usable VRAM</span></div>
+  </div>
+  <p class="note">Simulated, not measured. Throughput uses a model calibrated on real 3090 / 3090 Ti numbers; capacity uses a scaling-law model anchored on two Qwen claims. Treat both as rankings until Phase-0 hardware runs.</p>
+</header>
+
+<section>
+  <div class="eyebrow">The design</div>
+  <h2>A sparser, smaller-bit Qwen3-Next that fills VRAM, not bandwidth</h2>
+  <div class="box" style="display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px" id="design">
+    <dl class="spec">
+      <dt>shape</dt><dd>35 layers, d = 2048, 7 units</dd>
+      <dt>mixer</dt><dd>4 Gated DeltaNet : 1 gated attention</dd>
+      <dt>attention</dt><dd>8 q / 2 kv heads × 128, 7 global layers</dd>
+      <dt>DeltaNet</dt><dd>16 k / 32 v heads × 64 (14 MB state)</dd>
+      <dt>FFN</dt><dd>MoE, 512 experts × f512, top-8 + shared f1024</dd>
+      <dt>params</dt><dd>57.4B total, 1.87B active (1.6% routed)</dd>
+      <dt>numerics</dt><dd>3-bit weights (QAT), 4-bit head, 8-bit KV</dd>
+      <dt>tokenizer</dt><dd>100k vocab</dd>
+      <dt>decoding</dt><dd>MTP depth 2, 32k-token draft head, 2.45 tok/step</dd>
+    </dl>
+    <div class="stack" aria-label="One repeating unit, repeated 7 times">
+      <div class="note" style="font-family:var(--body);margin-bottom:6px">One unit, repeated ×7</div>
+      <div class="layer"><span class="x">1</span><div class="blk">DeltaNet → MoE</div></div>
+      <div class="layer"><span class="x">2</span><div class="blk">DeltaNet → MoE</div></div>
+      <div class="layer"><span class="x">3</span><div class="blk">DeltaNet → MoE</div></div>
+      <div class="layer"><span class="x">4</span><div class="blk">DeltaNet → MoE</div></div>
+      <div class="layer"><span class="x">5</span><div class="blk att">Gated attn → MoE</div></div>
+      <div class="note" style="font-family:var(--body);margin-top:8px">then LM head; 2 MTP draft blocks run before each verify pass</div>
+    </div>
+  </div>
+  <p>All three search seeds converged on this family. It is Qwen3-Next scaled into 24 GB: the same layer types and expert granularity, with fewer global attention layers, a smaller DeltaNet state, and 3-bit weights so more experts fit.</p>
+</section>
+
+<section>
+  <div class="eyebrow">Against the closest existing model</div>
+  <h2>8.4× faster than Qwen3-30B-A3B today, with 23% more capacity</h2>
+  <p>Qwen3-30B-A3B is the nearest existing model in size and capacity that fits the card. Each row adds one change, so the speedup splits into runtime, architecture and decoding. All numbers are simulated on the 3090 Ti at batch 1, 8k context.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Model and runtime</th><th class="n">Capacity</th><th class="n">tok/s</th><th class="n">vs today</th></tr></thead>
+    <tbody>
+      <tr><td>Qwen3-30B-A3B Q4_K_M, llama.cpp</td><td class="n">14.1B</td><td class="n">147</td><td class="n">1.0×</td></tr>
+      <tr><td>gpt-oss-20b, llama.cpp</td><td class="n">9.2B</td><td class="n">≈ 158*</td><td class="n">1.1×</td></tr>
+      <tr><td>Qwen3-30B-A3B int4, our megakernel</td><td class="n">14.0B</td><td class="n">276</td><td class="n">1.9×</td></tr>
+      <tr><td>Qwen3-30B-A3B 3-bit + MTP-2 retrofit, megakernel</td><td class="n">12.9B</td><td class="n">522</td><td class="n">3.6×</td></tr>
+      <tr><td>OOpS architecture, megakernel, no MTP</td><td class="n">17.3B</td><td class="n">820</td><td class="n">5.6×</td></tr>
+      <tr class="hl"><td>OOpS_3090ti_txt</td><td class="n">17.3B</td><td class="n">1,240</td><td class="n">8.4×</td></tr>
+    </tbody>
+  </table></div>
+  <p>The 8.4× breaks down as 1.9× from the megakernel runtime, 3.0× from the architecture, and 1.5× from MTP. Giving Qwen3-30B-A3B every runtime trick we use still leaves the OOpS design 2.4× faster with 34% more capacity. That remaining gap comes from the architecture alone: 3:1+ linear attention, 1.6% expert activation, and VRAM filled with inactive experts.</p>
+  <p class="note">* gpt-oss is the architecture the simulator predicts worst (it over-predicts by about 19%), so this row uses the real RTX 3090 figure scaled by the 3090 Ti's 7.7% extra bandwidth. Qwen3-Next-80B-A3B (about 28B dense-equivalent) needs about 40 GB at int4 and does not fit.</p>
+</section>
+
+<section>
+  <div class="eyebrow">v2 · new primitives</div>
+  <h2>Looping wins below 400 tok/s; compute-heavy weight codes lose on this GPU</h2>
+  <p>v2 added four primitives to the search: QTIP-style vector-quantized weights, Ouro-style looping with shared weights, pre-gated routing, and recurrent state held in the register file. Quantization quality is now anchored on QTIP's Llama-2 results, which drops plain 3-bit from 0.88 to 0.80 of full quality, so all capacities below are on that stricter scale.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Design</th><th class="n">Knowledge</th><th class="n">Bench-equiv.</th><th class="n">tok/s</th><th>What the search chose</th></tr></thead>
+    <tbody>
+      <tr><td>v1 winner, realistic routing</td><td class="n">15.7B</td><td class="n">15.7B</td><td class="n">1,132</td><td>no pre-gating: 8% routing bubble</td></tr>
+      <tr class="hl"><td>v2, capacity × speed</td><td class="n">15.0B</td><td class="n">15.0B</td><td class="n">1,309</td><td>pre-gating, 11 MB state held on-chip, MTP-3, no loops</td></tr>
+      <tr class="hl"><td>v2, max at ≥ 400 tok/s</td><td class="n">17.6B</td><td class="n">29.9B</td><td class="n">391</td><td>middle half looped 4× (87 layer passes from 33 layers)</td></tr>
+      <tr class="hl"><td>v2, max at ≥ 200 tok/s</td><td class="n">19.5B</td><td class="n">38.9B</td><td class="n">184†</td><td>whole model looped 4×, d 3072, E128 top-4</td></tr>
+      <tr><td>Qwen3-30B-A3B int4, our runtime</td><td class="n">13.7B</td><td class="n">13.7B</td><td class="n">269</td><td>reference</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Knowledge = dense-equivalent capacity, which looping does not change. Bench-equiv. adds the reasoning-depth gain of looping, anchored on Ouro and discounted from its claimed ~3× to 2× for 4 loops. † The fast estimator put this design at 200 tok/s; the exact simulation gives 184.</p>
+  <ul class="rules">
+    <li><span class="eps" style="color:var(--good)">+8%</span><span><b>Pre-gated routing.</b> Expert loads are data-dependent, so without pre-gating each MoE layer waits about 2.75 µs for the router. Chosen wherever speed counts.</span></li>
+    <li><span class="eps" style="color:var(--good)">free</span><span><b>Register-resident state.</b> With the register file as storage, an 11 MB DeltaNet state stays on-chip for good, using 81% of the on-chip budget.</span></li>
+    <li><span class="eps" style="color:var(--good)">+26%</span><span><b>Looping</b> at 400 tok/s: 29.9B benchmark-equivalent, versus 23.8B for the best unlooped design (searched separately). The unlooped design stores more knowledge (23.8B vs 17.6B), so looping trades stored knowledge for reasoning depth. Experts are re-streamed on every pass, so loops are DRAM-bound too. The gain rests on one anchor.</span></li>
+    <li><span class="eps" style="color:var(--warn)">−</span><span><b>Vector-quantized weights</b> (QTIP) cost about 20 + 5×bits operations per weight to decode, fitted exactly to QTIP's RTX 3090 numbers. That's about 35 at 3-bit, against about 13 idle CUDA operations per weight. The result is +9% capacity for +132% time, rejected everywhere. It would pay off with a decoder under about 10 operations per weight, for example a tensor-core lookup GEMV.</span></li>
+  </ul>
+  <p>Even with these primitives, tensor cores stay 33–36% busy and CUDA cores under 2%. Compute that touches no DRAM needs weights that stay on-chip, and only about 35 MB is on-chip. The idle compute can buy speed (MTP), on-chip state, and depth only by spending DRAM time.</p>
+</section>
+
+<section>
+  <div class="eyebrow">Method</div>
+  <h2>How expressivity is estimated, and how to measure it instead</h2>
+  <p>The model does not measure expressivity per op. It estimates one model-level number: the size of a well-trained dense transformer this architecture should match, from a scaling law with corrections.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Term</th><th>Source</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Parameters touched (attention, DeltaNet, FFN)</td><td>Chinchilla loss law</td><td><span class="pill good">literature</span></td></tr>
+      <tr><td>MoE leverage = (1 / activation)^0.75, clamped at 2%</td><td>Ling scaling laws; fitted to two Qwen claims</td><td><span class="pill good">fitted, 2 points</span></td></tr>
+      <tr><td>Quantization factor</td><td>QTIP Llama-2 13B/70B perplexity</td><td><span class="pill good">fitted</span></td></tr>
+      <tr><td>Looping gain (reasoning only)</td><td>Ouro, Saunshi et al.</td><td><span class="pill warn">1 anchor, discounted</span></td></tr>
+      <tr><td>Hybrid ratio, state size, vocab, pre-gating</td><td>Qwen3-Next, Kimi Linear, MiniMax, Zoology</td><td><span class="pill warn">assumed</span></td></tr>
+      <tr><td>Shape (width vs depth)</td><td>Kaplan</td><td><span class="pill good">literature</span></td></tr>
+      <tr><td>Long context</td><td>MiniMax M2 regression</td><td>hard rule: ≥ 6 global attention layers</td></tr>
+    </tbody>
+  </table></div>
+  <p>Layer order is modeled only through the repeating unit, the attention ratio, the shape and the looped core. Interactions between primitives are multiplicative guesses.</p>
+  <h3>How to replace the guesses with measurements</h3>
+  <ul class="plain">
+    <li><b>Ablate the parent.</b> Drop or prune each layer, head group and expert group of Qwen3.5/3.6-35B-A3B and measure the loss change. That gives an empirical expressivity value per layer and per position on the exact model you'd derive from. It needs inference only, so it runs on the A6000.</li>
+    <li><b>Three probe batteries on small proxies:</b> knowledge (bits-per-parameter synthetic biographies), recall (MQAR at fixed state size), and reasoning depth or state tracking (p-hop induction, S5 composition). Each primitive gets its own measured contribution on each axis.</li>
+    <li><b>A learned quality predictor</b> over the genome, trained on 30–50 proxy runs with µP transfer. It replaces the multiplicative terms and captures interactions and layer placement.</li>
+    <li><b>Expressivity classes as hard features.</b> Plain linear attention cannot do some state-tracking tasks; DeltaNet with negative eigenvalues can, and loops add composition depth. These become constraints rather than continuous scores.</li>
+  </ul>
+</section>
+
+<section>
+  <div class="eyebrow">Expressivity vs op time</div>
+  <h2>The frontier, and where capacity per microsecond peaks</h2>
+  <p>Each point on the line is the most capacity found at that speed. The dashed line is constant capacity × speed through the winner; nothing in the search lies above it. Reference models are shown as int4 on the same megakernel runtime, without MTP.</p>
+  <div class="legend">
+    <span><i style="background:var(--series)"></i>Search frontier</span>
+    <span><i style="background:var(--accent)"></i>OOpS picks</span>
+    <span><i style="background:var(--ref)"></i>Existing models</span>
+  </div>
+  <div class="chart" id="front"></div>
+  <p>The frontier is flat from 150 to 1,000 tok/s and falls off a cliff past about 1,300. Slowing down 6× to 200 tok/s buys only 1.8× more capacity (the quality-first pick, 31.9B). That cliff is where the active path gets too small to use its experts.</p>
+</section>
+
+<section>
+  <div class="eyebrow">What to load, and what it buys</div>
+  <h2>Elasticity of capacity with respect to op time</h2>
+  <p>For each knob at the optimum: percent capacity gained per percent time spent. Above 1 means the bytes pay for themselves. At the optimum every remaining addition is below 1 or blocked by VRAM, and every removal costs more capacity than it saves time.</p>
+  <ul class="rules">
+    <li><span class="eps" style="color:var(--good)">∞</span><span><b>Inactive experts.</b> Halving 512 → 256 experts loses 40% capacity and saves 1% time (ε = 38). They cost VRAM only, so the optimum fills VRAM with them. VRAM, not bandwidth, is the binding constraint.</span></li>
+    <li><span class="eps" style="color:var(--good)">free</span><span><b>Reuse loaded weights across tokens.</b> MTP-2 verifies 3 tokens per weight pass on otherwise idle tensor cores: 820 → 1,240 tok/s at zero capacity cost. A 32k draft head saves another 6.5%.</span></li>
+    <li><span class="eps" style="color:var(--good)">6.7</span><span><b>Shared expert.</b> An always-on dense path is the cheapest active capacity.</span></li>
+    <li><span class="eps">1.4–2.1</span><span><b>Width, depth, expert width, top-K.</b> Removing any costs more capacity than it saves. Keep them.</span></li>
+    <li><span class="eps" style="color:var(--warn)">0.6–0.7</span><span><b>More top-K or more query heads.</b> Adding them costs more time than they earn.</span></li>
+    <li><span class="eps" style="color:var(--ink-3)">small</span><span><b>KV and recurrent state.</b> With 7 global layers and 8-bit KV, KV is 29 MB per step at 8k, and DeltaNet state another 29 MB. Weights are 1,276 MB, so mixer memory is 4% of traffic. When weights are 4-bit, the search shrinks the state to 5.5 MB so it stays resident on-chip.</span></li>
+  </ul>
+</section>
+
+<section>
+  <div class="eyebrow">Where the microseconds go</div>
+  <h2>One verify step: 1,793 µs for 3 tokens</h2>
+  <p>Expert up-projection dominates every layer because three tokens touch the union of their experts (about 2.3× the experts of one token). That is the MTP tax on MoE, and the simulator charges it.</p>
+  <div class="chart" id="tl"></div>
+  <div class="legend" id="tl-legend"></div>
+</section>
+
+<section>
+  <div class="eyebrow">Megakernel schedule</div>
+  <h2>Schedule search: +11% on the verify step, 79% of peak bandwidth</h2>
+  <p>With the architecture fixed, an inner loop searched the megakernel schedule on the event simulator. The best schedule uses 32 KB tasks, 64 KB of prefetch pages, local dependencies, and the attention reduction fused into O-proj. It lifts DRAM utilization from 71% to 79% (Hazy's H100 megakernel reached 78%) and end-to-end speed from 1,189 to 1,315 tok/s.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Knob (one at a time)</th><th class="n">Step time</th><th class="n">DRAM util</th><th>What it shows</th></tr></thead>
+    <tbody>
+      <tr><td>Baseline: 48 KB tasks, 64 KB prefetch</td><td class="n">0%</td><td class="n">69.8%</td><td></td></tr>
+      <tr><td>No prefetch</td><td class="n">−13.8%</td><td class="n">60.2%</td><td>Prefetch is the core megakernel win; it hides every sync</td></tr>
+      <tr><td>Prefetch 32 KB / 96 KB</td><td class="n">−3.9% / 0%</td><td class="n">67 / 70%</td><td>64 KB is enough; leave the rest of smem for state</td></tr>
+      <tr><td>32 KB tasks</td><td class="n">+6.4%</td><td class="n">74.3%</td><td>More SMs stream at once; one SM can't saturate DRAM</td></tr>
+      <tr><td>16 KB tasks</td><td class="n">+1.9%</td><td class="n">71.1%</td><td>Per-task setup starts to dominate</td></tr>
+      <tr><td>192 / 384 KB tasks</td><td class="n">−23% / −45%</td><td class="n">54 / 38%</td><td>Coarse tasks leave most SMs idle</td></tr>
+      <tr><td>Local deps + SM affinity</td><td class="n">+5.6%</td><td class="n">73.8%</td><td>Expert down-proj on the SM that did its up-proj; recurrence waits only for its own heads</td></tr>
+      <tr><td>Fuse attention reduction</td><td class="n">+0.7%</td><td class="n">70.3%</td><td>Sync stages are cheap once prefetch hides them</td></tr>
+    </tbody>
+  </table></div>
+  <p>The remaining 21% is ramp-down and ramp-up at the unavoidable all-to-all points: router → experts, and every op that needs the full hidden vector. That is the next target. Overlapping layer N's expert down-proj with layer N+1's input projection needs a per-column residual counter instead of a per-op barrier.</p>
+</section>
+
+<section>
+  <div class="eyebrow">Primitives</div>
+  <h2>What the simulator is built from</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Primitive</th><th>Value now</th><th>Status</th><th>Sensitivity</th></tr></thead>
+    <tbody>
+      <tr><td>DRAM stream efficiency</td><td>0.87 × 1,008 GB/s</td><td><span class="pill warn">assumed</span></td><td>high</td></tr>
+      <tr><td>Per-SM read rate (bytes in flight / latency)</td><td>24 GB/s</td><td><span class="pill warn">assumed</span></td><td>high: sets min SMs streaming</td></tr>
+      <tr><td>Cross-SM counter sync (L2 release/acquire)</td><td>1.0 µs</td><td><span class="pill warn">assumed</span></td><td>low: hidden by prefetch</td></tr>
+      <tr><td>Task setup + activation fetch from L2</td><td>0.8 µs</td><td><span class="pill warn">assumed</span></td><td>medium: sets min task size</td></tr>
+      <tr><td>smem prefetch pages</td><td>64 KB/SM</td><td>design</td><td>high below 32 KB</td></tr>
+      <tr><td>GEMV + dequant rate (CUDA cores)</td><td>4 flop-eq / weight</td><td>spec</td><td>none: 8× headroom</td></tr>
+      <tr><td>mma rate for 2–8 tokens</td><td>80 TFLOPS, n padded to 8</td><td>spec</td><td>none: free for MTP</td></tr>
+      <tr><td>Flash-decode KV efficiency</td><td>0.80 (hd ≥ 128)</td><td><span class="pill good">fitted 0.70–0.85</span></td><td>low at 8k</td></tr>
+      <tr><td>On-chip state residency</td><td>≈ 6 MB smem + L2</td><td>spec + design</td><td>shapes 4-bit design</td></tr>
+      <tr><td>Kernel launch (baseline only)</td><td>2.1–3.0 µs</td><td><span class="pill good">fitted</span></td><td>n/a</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Composition: each task streams its weights and KV/state bytes as a fluid flow sharing DRAM bandwidth, capped per SM, and then pays compute and setup. It starts when its counters are satisfied plus one sync (none if every dependency is on its own SM), while the next task's first 64 KB prefetches. Step time is the critical path across 84 SM timelines.</p>
+</section>
+
+<section>
+  <div class="eyebrow">Optional constraint</div>
+  <h2>Derivable from Qwen3-Next-80B: −6% objective, about 52B heal tokens</h2>
+  <p>With <code>search.py J 100 --parent</code>, every candidate must be prunable from Qwen3-Next-80B-A3B with the same 151k tokenizer, within a heal budget of 100B tokens. All three seeds picked the same child:</p>
+  <dl class="spec box">
+    <dt>kept from parent</dt><dd>d 2048, 512 experts × f512, top-10, shared expert, tokenizer</dd>
+    <dt>pruned</dt><dd>48 → 35 layers (4:1 DeltaNet ratio), attention 16q × 256 → 8q × 128, DeltaNet state dim 128 → 64</dd>
+    <dt>result</dt><dd>18.0B dense-equivalent, 1,196 tok/s with the optimized schedule (8.1× Qwen3-30B-A3B in llama.cpp)</dd>
+    <dt>cost</dt><dd>about 52B heal tokens (QAT + distillation) vs about 15T for pretraining; roughly 2k H100-hours</dd>
+  </dl>
+  <p>The constraint costs only 6% of the objective because the free optimum already reuses the parent's expert shape. This is the practical path to OOpS_3090ti_txt.</p>
+</section>
+
+<section>
+  <div class="eyebrow">Does it hold</div>
+  <h2>Calibration and checks</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Check</th><th>Data</th><th class="n">Result</th></tr></thead>
+    <tbody>
+      <tr><td>Kernel-per-op runtime vs llama.cpp</td><td>3090 Ti, Llama 7B and 13B Q4_0, 1 fitted parameter</td><td class="n">1.8% rms</td></tr>
+      <tr><td>Dense, all contexts</td><td>3090, Qwen3-8B, 4k → 128k</td><td class="n">≤ 1.4%</td></tr>
+      <tr><td>MoE, held out</td><td>3090, Qwen3-30B-A3B, 16k → 64k</td><td class="n">7 – 13%</td></tr>
+      <tr><td>Unseen architecture, held out</td><td>3090, gpt-oss-20b (head dim 64)</td><td class="n"><span class="pill warn">19 – 57%</span></td></tr>
+      <tr><td>Fast surrogate vs event simulator</td><td>25 held-out random architectures</td><td class="n">1.7 – 2.9%, ρ 0.99</td></tr>
+      <tr><td>Winner: surrogate vs exact simulation</td><td>1,288 vs 1,240 tok/s</td><td class="n">3.7%</td></tr>
+      <tr><td>Capacity model vs Qwen anchors</td><td>30B-A3B ≈ 13.2B, Next-80B ≈ 31.2B dense</td><td class="n">+11%, −7%</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">The gpt-oss miss is in one term: llama.cpp's flash-decode reads KV at 85% of streaming bandwidth for head dim 128 with GQA 4, 70% at GQA 8, and about 41% at head dim 64. The search therefore only allows head dim ≥ 128, and assumes 80% for our own decode kernel.</p>
+</section>
+
+<section>
+  <div class="eyebrow">Ablations on the winner</div>
+  <div class="tbl"><table>
+    <thead><tr><th>Variant</th><th class="n">Capacity</th><th class="n">tok/s</th><th>Note</th></tr></thead>
+    <tbody>
+      <tr class="hl"><td>OOpS_3090ti_txt</td><td class="n">17.3B</td><td class="n">1,240</td><td>megakernel + MTP-2</td></tr>
+      <tr><td>Without MTP</td><td class="n">17.3B</td><td class="n">820</td><td>MTP is worth 1.5×</td></tr>
+      <tr><td>Kernel-per-op runtime</td><td class="n">17.3B</td><td class="n">287</td><td>megakernel is worth 2.9× before MTP</td></tr>
+      <tr><td>Dense FFN, same active params</td><td class="n">1.4B</td><td class="n">1,726</td><td>MoE gives 12.7× capacity for −28% speed</td></tr>
+      <tr><td>Best 4-bit design (separate search)</td><td class="n">12.2B</td><td class="n">1,384</td><td>3-bit wins unless 3-bit QAT loses &gt; 30% capacity</td></tr>
+      <tr><td>Quality-first, ≥ 200 tok/s</td><td class="n">31.9B</td><td class="n">203</td><td>56 layers, d 3072, E64 top-10 f1536</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <div class="eyebrow">Robustness</div>
+  <h2>Pessimistic hardware barely moves the answer</h2>
+  <p>Each assumed hardware constant was pushed to a bad value, then the design was re-optimized. A design that is robust loses little when re-optimizing.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Scenario</th><th class="n">Winner keeps</th><th class="n">Re-opt gain</th><th>Design change</th></tr></thead>
+    <tbody>
+      <tr><td>Per-SM bandwidth cap 12 GB/s (was 24)</td><td class="n">92%</td><td class="n">0.8%</td><td>16 q heads, MTP-3</td></tr>
+      <tr><td>Per-SM cap 40 GB/s</td><td class="n">100%</td><td class="n">0%</td><td>none</td></tr>
+      <tr><td>Sync 2.5 µs, task setup 1.5 µs</td><td class="n">100%</td><td class="n">0%</td><td>none</td></tr>
+      <tr><td>Streaming efficiency 0.78 (was 0.87)</td><td class="n">91%</td><td class="n">0%</td><td>none</td></tr>
+      <tr><td>Attention KV efficiency 0.5 (was 0.8)</td><td class="n">99%</td><td class="n">0.3%</td><td>16 q heads</td></tr>
+      <tr><td>No on-chip state residency</td><td class="n">100%</td><td class="n">0%</td><td>none</td></tr>
+      <tr><td>3-bit QAT quality 0.70 (was 0.88)</td><td class="n">80%</td><td class="n">0%</td><td>still beats best 4-bit</td></tr>
+      <tr><td>MTP acceptance 0.65 (was 0.85)</td><td class="n">83%</td><td class="n">1.6%</td><td>MTP-1, smaller DeltaNet</td></tr>
+      <tr><td>MoE sparsity clamp 4% (was 2%)</td><td class="n">61%</td><td class="n">26%</td><td><span class="pill warn">top-16, 151k vocab, 893 tok/s</span></td></tr>
+    </tbody>
+  </table></div>
+  <p>The answer is robust to every hardware unknown. The one assumption that can move it is how much sparser than Qwen3-Next's 2% activation still pays off. That is a training question, and the first proxy experiment to run.</p>
+</section>
+
+<section>
+  <div class="eyebrow">Limitations</div>
+  <ul class="plain">
+    <li>No 3090 Ti was used. Hardware constants marked ASSUMED in <code>hw.py</code> (per-SM bandwidth, sync, task setup, streaming efficiency) need Phase-0 microbenchmarks.</li>
+    <li>The simulator models decode only. Prefill (compute-bound, half-rate BF16 on GeForce) is not in the objective.</li>
+    <li>Capacity is a scaling-law estimate with one fitted parameter and two anchors. It ranks designs; it does not predict benchmark scores. Long-context ability is enforced only as ≥ 6 global layers.</li>
+    <li>3-bit QAT, MTP acceptance, and expert-union correlation are assumptions from the literature, all stress-tested above.</li>
+    <li>MTP verification needs DeltaNet state rollback on rejection; its cost is not modeled.</li>
+    <li>Training a 57B-total model needs rented compute, or a PostNAS-style retrofit from Qwen3-Next weights, which shares the layer types.</li>
+  </ul>
+</section>
+
+<section>
+  <div class="eyebrow">Next on real hardware</div>
+  <ul class="plain">
+    <li>Measure the four ASSUMED constants on a 3090 Ti and rerun <code>search.py</code> (about 5 minutes).</li>
+    <li>Write the two dominant Triton tasks first: 3-bit grouped expert GEMV for 3 tokens, and the DeltaNet in-projection. They are 60% of step time.</li>
+    <li>Proxy-train two small MoEs at 2% and 1.2% activation to settle the sparsity clamp.</li>
+  </ul>
+  <p class="note">Code: <code>hw.py</code> hardware model · <code>sim.py</code> 84-SM event simulator · <code>arch.py</code> genome → op graph · <code>quality.py</code> capacity model · <code>perf.py</code> surrogate · <code>search.py</code> evolutionary search · <code>validate.py</code>, <code>calibrate.py</code>, <code>analysis.py</code>.</p>
+</section>
+</div>
+
+<script>
+(function(){
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const NS="http://www.w3.org/2000/svg";
+const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e};
+const FRONT=[[154,35.19],[164,34.28],[175,33.33],[186,33.01],[198,31.98],[212,31.56],[226,30.6],[240,30.24],[270,29.03],[290,28.07],[308,27.44],[328,26.81],[351,26.36],[375,25.77],[470,25.2],[502,24.76],[574,23.62],[614,23.2],[653,22.83],[695,22.32],[743,21.73],[798,21.34],[848,21.06],[905,20.31],[961,20.1],[1021,19.83],[1092,19.24],[1161,18.54],[1251,17.72],[1340,16.49],[1440,15.05],[1535,13.28],[1647,12.35],[1762,10.46],[1873,9.67],[1999,8.79],[2161,7.72],[2343,6.86],[2575,5.91],[2751,4.76],[2946,4.19],[3153,3.59],[3387,3.35],[3597,2.64],[4090,2.2],[4621,1.85],[5175,1.07],[5750,0.66]];
+const REFS=[["Qwen3-1.7B",358,1.35],["Qwen3-4B",215,3.48],["Qwen3-8B",143,6.09],["Qwen3-30B-A3B",276,14.0],["gpt-oss-20b",333,9.12]];
+const PICKS=[["OOpS_3090ti_txt",1240,17.25],["quality-first",203,31.9]];
+function front(){
+  const box=document.getElementById("front");box.innerHTML="";
+  const W=720,H=400,m={l:52,r:18,t:14,b:44};
+  const svg=el("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":"Pareto frontier of capacity versus tokens per second"},box);
+  const x0=Math.log(120),x1=Math.log(6000),y0=Math.log(0.5),y1=Math.log(45);
+  const X=v=>m.l+(Math.log(v)-x0)/(x1-x0)*(W-m.l-m.r), Y=v=>H-m.b-(Math.log(v)-y0)/(y1-y0)*(H-m.t-m.b);
+  const grid=css("--rule"),ink3=css("--ink-3");
+  [150,300,600,1000,2000,5000].forEach(v=>{el("line",{x1:X(v),x2:X(v),y1:m.t,y2:H-m.b,stroke:grid,"stroke-width":1},svg);el("text",{x:X(v),y:H-m.b+16,"text-anchor":"middle"},svg).textContent=v.toLocaleString()});
+  [1,2,5,10,20,40].forEach(v=>{el("line",{x1:m.l,x2:W-m.r,y1:Y(v),y2:Y(v),stroke:grid,"stroke-width":1},svg);el("text",{x:m.l-8,y:Y(v)+4,"text-anchor":"end"},svg).textContent=v+"B"});
+  el("text",{x:(m.l+W-m.r)/2,y:H-6,"text-anchor":"middle"},svg).textContent="tok/s at batch 1, 8k context (log)";
+  el("text",{x:14,y:(m.t+H-m.b)/2,"text-anchor":"middle",transform:`rotate(-90 14 ${(m.t+H-m.b)/2})`},svg).textContent="dense-equivalent capacity (log)";
+  // iso-J
+  const J=1240*17.25;let pts=[];for(let t=J/42;t<=5800;t*=1.05){const n=J/t;if(n>=0.5)pts.push([t,n])}
+  el("path",{d:"M"+pts.map(p=>X(p[0])+","+Y(p[1])).join("L"),fill:"none",stroke:css("--accent"),"stroke-width":1.5,"stroke-dasharray":"5 4",opacity:.7},svg);
+  el("path",{d:"M"+FRONT.map(p=>X(p[0])+","+Y(p[1])).join("L"),fill:"none",stroke:css("--series"),"stroke-width":2,"stroke-linejoin":"round"},svg);
+  const tip=document.createElement("div");tip.className="tip";tip.hidden=true;box.appendChild(tip);
+  const show=(e,txt)=>{tip.hidden=false;tip.textContent=txt;const r=box.getBoundingClientRect();let x=e.clientX-r.left+12,y=e.clientY-r.top-34;x=Math.min(x,r.width-tip.offsetWidth-4);tip.style.left=x+"px";tip.style.top=Math.max(0,y)+"px"};
+  const hide=()=>tip.hidden=true;
+  FRONT.forEach(p=>{const c=el("circle",{cx:X(p[0]),cy:Y(p[1]),r:9,fill:"transparent"},svg);c.addEventListener("pointermove",e=>show(e,`frontier · ${p[0].toLocaleString()} tok/s · ${p[1]}B`));c.addEventListener("pointerleave",hide)});
+  REFS.forEach(([n,t,v])=>{el("circle",{cx:X(t),cy:Y(v),r:5,fill:css("--ref"),stroke:css("--panel"),"stroke-width":2},svg);
+    const lx=X(t)+(n==="Qwen3-8B"?-8:8),la=n==="Qwen3-8B"?"end":"start";el("text",{x:lx,y:Y(v)+4,"text-anchor":la,class:"lbl"},svg).textContent=n;
+    const h=el("circle",{cx:X(t),cy:Y(v),r:12,fill:"transparent"},svg);h.addEventListener("pointermove",e=>show(e,`${n} int4 · ${t} tok/s · ${v}B`));h.addEventListener("pointerleave",hide)});
+  PICKS.forEach(([n,t,v],i)=>{el("circle",{cx:X(t),cy:Y(v),r:7,fill:css("--accent"),stroke:css("--panel"),"stroke-width":2},svg);
+    const t2=el("text",{x:X(t)+(i?12:-12),y:Y(v)+(i?4:-10),"text-anchor":i?"start":"end",class:"lbl"},svg);t2.textContent=n;t2.style.fontWeight="600";
+    const h=el("circle",{cx:X(t),cy:Y(v),r:14,fill:"transparent"},svg);h.addEventListener("pointermove",e=>show(e,`${n} · ${t.toLocaleString()} tok/s · ${v}B`));h.addEventListener("pointerleave",hide)});
+}
+function timeline(){
+  const box=document.getElementById("tl");box.innerHTML="";
+  const ops=[["DeltaNet in-proj",6.6,"--series"],["state update",4.2,"--accent"],["DeltaNet out-proj",3.8,"--series"],["router + shared",3.8,"--ref"],["expert up (3-token union)",19.1,"--warn"],["expert down",9.0,"--good"]];
+  const att=[["QKV",3.8,"--series"],["attention 8k",11.6,"--accent"],["reduce",1.8,"--ref"],["O-proj",3.7,"--series"],["router + shared",3.8,"--ref"],["expert up (3-token union)",19.1,"--warn"],["expert down",9.0,"--good"]];
+  const tot=Math.max(...[ops,att].map(a=>a.reduce((s,o)=>s+o[1],0)));
+  [["DeltaNet + MoE layer",ops],["Attention + MoE layer",att]].forEach(([name,a])=>{
+    const sum=a.reduce((s,o)=>s+o[1],0);
+    const row=document.createElement("div");row.style.cssText="display:flex;flex-direction:column;gap:6px;margin-bottom:14px";
+    row.innerHTML=`<div style="display:flex;justify-content:space-between;font-size:13px"><span>${name}</span><span class="mono" style="color:var(--ink-3)">${sum.toFixed(1)} µs</span></div>`;
+    const bar=document.createElement("div");bar.className="bar";bar.style.width=(sum/tot*100)+"%";
+    a.forEach(([n,v,c])=>{const d=document.createElement("div");d.style.flex=v;d.style.background=`var(${c})`;d.title=`${n}: ${v} µs`;d.setAttribute("aria-label",`${n} ${v} microseconds`);bar.appendChild(d)});
+    row.appendChild(bar);box.appendChild(row);
+  });
+  const lg=document.getElementById("tl-legend");lg.innerHTML="";
+  [["weight GEMV (mixer)","--series"],["state / attention","--accent"],["router, shared, reduce","--ref"],["expert up","--warn"],["expert down","--good"]].forEach(([n,c])=>{const s=document.createElement("span");s.innerHTML=`<i style="background:var(${c});border-radius:2px"></i>${n}`;lg.appendChild(s)});
+}
+function render(){front();timeline()}
+render();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",render);
+new MutationObserver(render).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+})();
+</script>

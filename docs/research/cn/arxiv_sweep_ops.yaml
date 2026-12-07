@@ -1,0 +1,546 @@
+# OOpS: operators from the CN arXiv sweep (2025-01 .. 2026-10). Companion to arxiv_sweep.md.
+# Generated 2026-10-28. Notation follows ../02_op_catalog.yaml (d, L, n_h, n_kv, d_h, t, W, b, b_s, E, k, ...).
+# Formulas are per layer, per token, forward pass; 1 MAC = 2 FLOPs. Extra symbols are defined per op under hyperparams.
+# verified: Y = arXiv ID and headline claims confirmed this session from abstract/listing; N = from prior knowledge.
+# in_catalog: whether 02_op_catalog.yaml already has this op (exact or near-equivalent).
+
+ops:
+  # ---------------- attention: sparse ----------------
+  - name: InfLLMv2_SwitchableSparse
+    in_catalog: "no (related: NSA, MoBA)"
+    source_papers: ["arXiv:2509.24663 InfLLM-V2", "arXiv:2506.07900 MiniCPM4"]
+    family: attention.sparse.block
+    params_formula: "base_gqa (no extra params; reuses dense K/V projections)"
+    flops_per_token_formula: "proj_flops + 2*n_kv*d_h*(t/s_c) + 4*n_h*d_h*(n_sel*B + B_init + W)"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b*(1 + 1/(2*s_c))   # full KV kept + pooled block keys"
+    hyperparams: {B: "block size (64, N)", n_sel: "top-k blocks (~16, N)", s_c: "pooling stride", W: "local window", dense_switch_len: "short inputs run dense"}
+    max_scale_trained: {params: 8e9, active_params: 8e9, tokens: "~8e12 (MiniCPM4, N)"}
+    quality_evidence: "Retains 98.1% (long-context understanding) and 99.7% (CoT) of dense performance."
+    speed_evidence: "4x faster than dense attention (prefill and decode, long context)."
+    trainability_notes: "Pretrain dense at short ctx, switch on sparsity during long-ctx stage; no NSA-style extra branches. ICLR'26."
+    verified: Y
+
+  - name: SeerAttentionR_DecodeGate
+    in_catalog: no
+    source_papers: ["arXiv:2506.08889"]
+    family: attention.sparse.block.learned_gate
+    params_formula: "base_attn + gate_q(d*n_kv*d_g) + gate_k(d_h*d_g per kv head)  (small, ~<1%)"
+    flops_per_token_formula: "proj_flops + 2*n_kv*d_g*(t/B) + 4*n_h*d_h*budget"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b + n_kv*d_g*b/B   # full KV + compressed gate keys"
+    hyperparams: {B: "64 or 128", budget: "token budget (e.g. 4096) or threshold", d_g: "gate dim"}
+    max_scale_trained: {params: 1.4e10, active_params: 1.4e10, tokens: "4e8 distillation tokens (gate only)"}
+    quality_evidence: "Near-lossless AIME at 4K budget on Qwen3 reasoning models."
+    speed_evidence: "Decode kernel up to 9x over FlashAttention-3 at 90% sparsity (H100)."
+    trainability_notes: "Base frozen; gate self-distilled from dense attention maps. GQA-group-shared selection."
+    verified: Y
+
+  - name: Twilight_TopP_Budget
+    in_catalog: no
+    source_papers: ["arXiv:2502.02770"]
+    family: attention.sparse.policy (inference-only)
+    params_formula: "0"
+    flops_per_token_formula: "base_selector_flops + estimate(q·K_quant over candidates) + 4*n_h*d_h*n_keep"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b + n_kv*d_h*b_q   # plus low-bit key copy for estimation"
+    hyperparams: {p: "top-p attention mass", base_selector: "Quest/DS etc"}
+    max_scale_trained: {params: 8e9, active_params: 8e9, tokens: "n/a (training-free)"}
+    quality_evidence: "Prunes up to 98% of tokens with near-zero accuracy loss."
+    speed_evidence: "15.4x self-attention, 3.9x end-to-end per-token latency; 1.4x over SoTA sparse."
+    trainability_notes: "Training-free; wraps any sparse attention."
+    verified: Y
+
+  - name: ReSA_RectifiedSparse
+    in_catalog: no
+    source_papers: ["arXiv:2506.04108"]
+    family: attention.sparse.block + periodic_dense
+    params_formula: "base_attn"
+    flops_per_token_formula: "proj_flops + 4*n_h*d_h*(k_blk*B) + (4*n_h*d_h*t)/f_rect   # amortized dense rectification"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b (+ block summaries)"
+    hyperparams: {f_rect: "rectification interval (tokens)", k_blk: "selected blocks", B: "block size"}
+    max_scale_trained: {params: "~7e9 (N)", active_params: "~7e9", tokens: "n/a (training-free)"}
+    quality_evidence: "Near-lossless across math reasoning, LM, retrieval."
+    speed_evidence: "2.42x end-to-end at 256K (INT4 decode); ACL version reports 3.77x."
+    trainability_notes: "Training-free; bounds KV error accumulation of sparse decoding."
+    verified: Y
+
+  - name: DynamicMaskAttention_DMA
+    in_catalog: no
+    source_papers: ["arXiv:2508.02124"]
+    family: attention.sparse.trainable
+    params_formula: "base_attn + d_h*n_kv (value-to-mask projection, small)"
+    flops_per_token_formula: "proj_flops + 2*n_kv*d_h*t (mask scoring, cheap) + 4*n_h*d_h*keep"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b + n_kv*b   # + per-token mask score"
+    hyperparams: {keep: "kept keys (top-k / window)"}
+    max_scale_trained: {params: 1.7e9, active_params: 1.7e9, tokens: "Chinchilla-optimal (~34e9, N)"}
+    quality_evidence: "Beats MHA, SWA, MLA, NSA in ppl under Chinchilla settings; better NIAH at 1.7B."
+    speed_evidence: "flash-dmattn kernel; skips masked regions."
+    trainability_notes: "Mask is differentiable via sparse weights; end-to-end trained."
+    verified: Y
+
+  - name: TrainingFreeSparsePrefill (SpargeAttn / XAttention / FlexPrefill)
+    in_catalog: no
+    source_papers: ["arXiv:2502.18137", "arXiv:2503.16428", "arXiv:2502.20766"]
+    family: attention.sparse.prefill (inference-only)
+    params_formula: "0"
+    flops_per_token_formula: "decode: unchanged (dense); prefill: (1-sparsity)*4*n_h*d_h*T + block-score overhead"
+    state_bytes_per_token_formula: "unchanged"
+    hyperparams: {tau: "cumulative-mass threshold", B: "block 64-128", stride: "antidiagonal stride (XAttention)"}
+    max_scale_trained: {params: "any (evaluated to ~8-9B LLMs, video DiTs)", active_params: "-", tokens: "n/a"}
+    quality_evidence: "SpargeAttn: no end-metric loss; XAttention: on-par on RULER/LongBench."
+    speed_evidence: "SpargeAttn 2.5-5x; XAttention up to 13.5x attention at 256K; FlexPrefill per-head adaptive."
+    trainability_notes: "Prefill only; no effect on batch-1 decode bandwidth. Low priority for OOpS."
+    verified: Y
+
+  - name: AttentionPredictor_KVPrefetch
+    in_catalog: no
+    source_papers: ["arXiv:2502.04077"]
+    family: attention.sparse.kv_retrieval (inference)
+    params_formula: "small conv predictor (shared across layers)"
+    flops_per_token_formula: "predictor_flops + 4*n_h*d_h*budget"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b (may live on CPU) + attention-history buffer"
+    hyperparams: {budget: "kept tokens", compression: "~13x"}
+    max_scale_trained: {params: "7-8e9 (inference)", active_params: "-", tokens: "predictor trained on small data"}
+    quality_evidence: "13x KV compression at near-baseline accuracy."
+    speed_evidence: "5.6x decode vs FA2 with cache offload."
+    trainability_notes: "Inference-time; relevant if KV is offloaded to host RAM on 24 GB."
+    verified: Y
+
+  # ---------------- attention: KV compression / factorization ----------------
+  - name: TPA_TensorProductAttention
+    in_catalog: no
+    source_papers: ["arXiv:2501.06425"]
+    family: attention.kv_factorized
+    params_formula: "d*(R_q+R_k+R_v)*(n_h + d_h) + n_h*d_h*d"
+    flops_per_token_formula: "2*d*(R_q+R_k+R_v)*(n_h+d_h) + 2*n_h*d_h*d + ctx; ctx (materialized) = 4*n_h*d_h*t; ctx (factored) ~ 2*t*(R_k*(n_h+d_h) + R_q*R_k*... ) (see FlashTPA)"
+    state_bytes_per_token_formula: "(R_k + R_v)*(n_h + d_h)*b"
+    hyperparams: {R_q: "6 (typ)", R_k: "2", R_v: "2"}
+    max_scale_trained: {params: "~1.5e9 (N)", active_params: "~1.5e9", tokens: "~1e11 FineWeb-Edu (N)"}
+    quality_evidence: "Matches or beats MHA/MQA/GQA/MLA in val ppl and downstream at 124M-1.5B."
+    speed_evidence: "~10x KV reduction vs MHA; FlashTPA decode kernel in later versions (N)."
+    trainability_notes: "RoPE applied to B-factors (compatible). Drop-in for MHA. NeurIPS'25. Small-scale only."
+    verified: Y
+
+  - name: GTA_GroupedHeadLatentAttention
+    in_catalog: no
+    source_papers: ["arXiv:2506.17286"]
+    family: attention.kv_latent + shared_scores
+    params_formula: "q_proj + k_proj(d*n_g*d_h) + v_latent(d*d_l) + nonlinear_v_decoder(d_l*n_h*d_h*~2)"
+    flops_per_token_formula: "proj + 2*n_g*d_h*t (scores per group, shared across heads in group) + 2*n_h*d_head_v*t"
+    state_bytes_per_token_formula: "(n_g*d_h + d_l)*b"
+    hyperparams: {n_g: "score-sharing groups", d_l: "value latent dim"}
+    max_scale_trained: {params: "~1e9 (N)", active_params: "~1e9", tokens: "N"}
+    quality_evidence: "Matches GQA quality (authors)."
+    speed_evidence: "-62.5% attention FLOPs vs GQA, -70% KV, ~2x end-to-end."
+    trainability_notes: "From scratch; not to be confused with Dao's grouped-tied attention (2505.21487)."
+    verified: Y
+
+  - name: ValueResidual_ResFormer_SVFormer
+    in_catalog: no
+    source_papers: ["arXiv:2410.17897"]
+    family: attention.value_residual
+    params_formula: "~0 (ResFormer: scalar mixing lambdas); SVFormer: removes v_proj in layers>1"
+    flops_per_token_formula: "base + 2*n_kv*d_h (mix V_l with V_1)"
+    state_bytes_per_token_formula: "ResFormer: 2*n_kv*d_h*b + (n_kv*d_h*b)/L (V_1 kept); SVFormer: n_kv*d_h*b + n_kv*d_h*b/L"
+    hyperparams: {lambda: "mixing weight (learnable or 0.5)"}
+    max_scale_trained: {params: "~4.7e8 (N)", active_params: "-", tokens: "~2e10 (N)"}
+    quality_evidence: "ResFormer = Transformer loss with ~16-20% fewer params (N). SVFormer needs +12.2% params to match baseline loss at ~half KV."
+    speed_evidence: "SVFormer ~halves KV cache."
+    trainability_notes: "Trivial to add; widely adopted in speedrun-style training. ACL'25."
+    verified: Y
+
+  - name: MLA_Conversion (TransMLA / MHA2MLA)
+    in_catalog: "MLA yes; conversion procedure no"
+    source_papers: ["arXiv:2502.07864", "arXiv:2502.14837"]
+    family: attention.kv_latent (post-training conversion)
+    params_formula: "as MLA: d*d_c + d_c*n_h*(d_n + d_v) + d*n_h*(d_n+d_r) + d*d_r"
+    flops_per_token_formula: "as MLA (absorbed): proj + 2*n_h*(d_c + d_r)*t + 2*n_h*d_c*t"
+    state_bytes_per_token_formula: "(d_c + d_r)*b"
+    hyperparams: {d_c: "latent rank (TransMLA keeps KV size equal to GQA; MHA2MLA picks for 87.5-92% cut)", d_r: "rope dims kept (FreqFold / partial-RoPE)"}
+    max_scale_trained: {params: 8e9, active_params: 8e9, tokens: "~6e9 FT (TransMLA); 0.3-1% of pretraining data (MHA2MLA)"}
+    quality_evidence: "MHA2MLA Llama2-7B: -92.19% KV for -1% LongBench. TransMLA recovers original benchmarks with ~6B tok."
+    speed_evidence: "TransMLA up to 10.6x in vLLM (long context)."
+    trainability_notes: "Cheapest way to give an existing GQA checkpoint MLA decode; needs sm_86 MLA kernel (FlashMLA is Hopper)."
+    verified: Y
+
+  # ---------------- linear / recurrent ----------------
+  - name: Comba
+    in_catalog: "no (successor of GatedDeltaNet)"
+    source_papers: ["arXiv:2506.02475"]
+    family: recurrent.bilinear.delta
+    params_formula: "d*n_k*d_k*2 + d*n_v*d_v_lin + d*n_v*2 (alpha,beta) + n_v (d scalar) + out d*n_v*d_v_lin + conv"
+    flops_per_token_formula: "proj + n_v*(6*d_k*d_v_lin)   # S(alpha - beta k k^T): 2 rank-1 ops + write + read"
+    state_bytes_per_token_formula: "0 (fixed state n_v*d_k*d_v_lin*b_s per sequence)"
+    hyperparams: {d_k: 128, d_v_lin: 128, output_correction_d: "learnable scalar per head"}
+    max_scale_trained: {params: 1.3e9, active_params: 1.3e9, tokens: "~1e11 (N)"}
+    quality_evidence: "Beats GDN and RWKV-7 on ppl, commonsense, and recall at 340M/1.3B."
+    speed_evidence: "Triton chunkwise kernel faster than GDN's (authors)."
+    trainability_notes: "State update S_t = S_{t-1}(alpha_t - beta_t k_t k_t^T) + beta_t v_t k_t^T; output o_t = S_t(q_t - d k_t). NeurIPS'25. Code AwesomeSeq/Comba-triton."
+    verified: Y
+
+  - name: MoM_MixtureOfMemories
+    in_catalog: no
+    source_papers: ["arXiv:2502.13685"]
+    family: recurrent.linear.routed_state
+    params_formula: "M*(d*(2*d_k + d_v_lin)*n_v) (per-memory proj) + d*M (router) + shared memory proj"
+    flops_per_token_formula: "2*d*M + (k+1)*(proj_one_mem + n_v*4*d_k*d_v_lin)"
+    state_bytes_per_token_formula: "0 (fixed (M+1)*n_v*d_k*d_v_lin*b_s); decode reads (k+1)/(M+1) of it"
+    hyperparams: {M: "memories (4)", k: "active (2)", shared: 1, base_rule: "GLA/GDN"}
+    max_scale_trained: {params: 1.3e9, active_params: "~1e9", tokens: "1e11 (N)"}
+    quality_evidence: "Beats linear baselines, near Transformer on recall-intensive tasks."
+    speed_evidence: "Linear training time, constant decode."
+    trainability_notes: "Router load-balancing as in MoE. ICLR'26. Code OpenSparseLLMs/MoM."
+    verified: Y
+
+  - name: SSE_SparseStateExpansion
+    in_catalog: no
+    source_papers: ["arXiv:2507.16577"]
+    family: recurrent.linear.partitioned_state
+    params_formula: "base_linear_attn (shared across partitions) + d*N (write-read gate)"
+    flops_per_token_formula: "proj + 2*d*N + k*n_v*4*d_k*d_v_lin"
+    state_bytes_per_token_formula: "0 (fixed N*n_v*d_k*d_v_lin*b_s); decode touches k/N"
+    hyperparams: {N: "partitions", k: "selected partitions", row_select: "softmax over rows within partition"}
+    max_scale_trained: {params: 2e9, active_params: 2e9, tokens: "N"}
+    quality_evidence: "2B SSE-H: AIME24 64.5 / AIME25 50.2 (beats comparable softmax transformers)."
+    speed_evidence: "Constant decode; capacity decoupled from params."
+    trainability_notes: "Pure-linear and hybrid variants. ICLR'26."
+    verified: Y
+
+  - name: NHA_NativeHybridAttention
+    in_catalog: no
+    source_papers: ["arXiv:2510.07019"]
+    family: hybrid.intra_layer (slots + SWA under one softmax)
+    params_formula: "base_gqa + slot-write gate d*n_kv*m (GSA-like)"
+    flops_per_token_formula: "proj + slot_update(4*n_kv*m*d_h) + 4*n_h*d_h*(m + W)"
+    state_bytes_per_token_formula: "0 beyond fixed: 2*n_kv*(m + W)*d_h*b"
+    hyperparams: {m: "memory slots", W: "sliding window (W→∞ = full attention)"}
+    max_scale_trained: {params: "~1.3e9 (N)", active_params: "-", tokens: "N"}
+    quality_evidence: "Beats Transformer and other hybrids on recall-intensive and commonsense tasks."
+    speed_evidence: "Constant-cost decode; one softmax kernel."
+    trainability_notes: "Also supports linearizing pretrained LLMs. ACL'26. Code JusenD/NHA."
+    verified: Y
+
+  - name: LigerAttention (linearization)
+    in_catalog: no
+    source_papers: ["arXiv:2503.01496"]
+    family: hybrid.intra_layer (SWA + gated linear) via conversion
+    params_formula: "base_attn (gate derived from W_k; +LoRA)"
+    flops_per_token_formula: "proj + 4*n_h*d_h*W + n_h*4*d_h*d_h"
+    state_bytes_per_token_formula: "0 beyond fixed: 2*n_kv*W*d_h*b + n_h*d_h*d_h*b_s"
+    hyperparams: {W: "window (64, N)", gate: "pooled-key gate"}
+    max_scale_trained: {params: 8e9, active_params: 8e9, tokens: "2e7 (LoRA FT)"}
+    quality_evidence: "Recovers 93% of Llama-3-8B, 90% of Mistral with 0.02B tokens."
+    speed_evidence: "Constant decode memory."
+    trainability_notes: "ICML'25. Cheapest route from any open checkpoint to a recurrent model."
+    verified: Y
+
+  - name: HybridLinearGQA_RingLinear
+    in_catalog: "partial (LightningAttention + GQA exist; this is the hybrid recipe)"
+    source_papers: ["arXiv:2510.19338"]
+    family: hybrid.inter_layer
+    params_formula: "per group: M*lightning_layer + 1*gqa_layer"
+    flops_per_token_formula: "(M*lin_flops + gqa_flops(t))/(M+1) avg per layer"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b/(M+1) avg per layer"
+    hyperparams: {M: "4 (mini) or 7 (flash)", ctx: 131072}
+    max_scale_trained: {params: 1.04e11, active_params: 6.1e9, tokens: "continual from Ling 2.0 (multi-T, N)"}
+    quality_evidence: "Ring-flash-linear-2.0 comparable to Ring-flash-2.0 on reasoning (N)."
+    speed_evidence: "1/10 inference cost vs 32B dense; FP8 linghe kernels give ~50% training gain (secondary)."
+    trainability_notes: "Converted/continued from softmax checkpoints."
+    verified: Y
+
+  - name: SparseLinearHybrid_MiniCPM_SALA
+    in_catalog: no
+    source_papers: ["arXiv:2602.11761"]
+    family: hybrid.inter_layer (sparse softmax + linear)
+    params_formula: "0.25*L*InfLLMv2_layer + 0.75*L*lightning_layer"
+    flops_per_token_formula: "avg over layers"
+    state_bytes_per_token_formula: "0.25 * 2*n_kv*d_h*b*(1+1/(2*s_c)) avg per layer"
+    hyperparams: {ratio: "1:3 sparse:linear", layer_selection: "algorithmic"}
+    max_scale_trained: {params: 9e9, active_params: 9e9, tokens: "continual training (N)"}
+    quality_evidence: "Comparable to dense MiniCPM at long context (N)."
+    speed_evidence: "~75% lower training cost than from-scratch."
+    trainability_notes: "Continual-training conversion from a dense model."
+    verified: Y
+
+  # ---------------- MoE / sparse parameter layers ----------------
+  - name: MoGE_GroupedExperts
+    in_catalog: "no (MoE yes)"
+    source_papers: ["arXiv:2505.21411"]
+    family: moe.router.grouped
+    params_formula: "as MoE: E*3*d*f_e + d*E"
+    flops_per_token_formula: "as MoE with k active (k/M per group)"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {E: 64, M: "groups (= devices, 8)", k: 8, shared: 4}
+    max_scale_trained: {params: 7.2e10, active_params: 1.6e10, tokens: 1.3e13}
+    quality_evidence: "Beats GLM-Z1-32B and Qwen3-32B (sub-100B class)."
+    speed_evidence: "1148 tok/s/card (1528 with spec decode) on Ascend 800I A2."
+    trainability_notes: "Perfect per-group balance by construction; useful for CPU/GPU expert tiers."
+    verified: Y
+
+  - name: MoH_MixtureOfHeads
+    in_catalog: no
+    source_papers: ["arXiv:2410.11842"]
+    family: attention.head_routing
+    params_formula: "base_mha + d*n_h (router) + d*2 (shared/routed balance)"
+    flops_per_token_formula: "proj + 4*(k_h + s_h)*d_h*t"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b (unchanged; all heads' K/V cached)"
+    hyperparams: {k_h: "routed heads per token", s_h: "shared heads"}
+    max_scale_trained: {params: 8e9, active_params: 8e9, tokens: "continue-tuned LLaMA3-8B (~4e10, N)"}
+    quality_evidence: "Matches or beats MHA using 50-90% of heads."
+    speed_evidence: "Saves attention compute; NOT KV bytes, so little batch-1 decode gain."
+    trainability_notes: "ICML'25. Low OOpS priority."
+    verified: Y
+
+  - name: ReMoE_ReLURouter
+    in_catalog: no
+    source_papers: ["arXiv:2412.14711"]
+    family: moe.router.relu
+    params_formula: "as MoE"
+    flops_per_token_formula: "2*d*E + k_avg*6*d*f_e (k_avg controlled by L1 reg)"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {lambda_l1: "adaptive", target_sparsity: "k/E"}
+    max_scale_trained: {params: "~2e9 total (N)", active_params: "~0.5-1e9 (N)", tokens: "3e10 (N)"}
+    quality_evidence: "Beats TopK MoE and scales better with E."
+    speed_evidence: "Variable per-token compute (harder for static batch-1 kernels)."
+    trainability_notes: "Fully differentiable. ICLR'25 (Tsinghua). Megatron code."
+    verified: Y
+
+  - name: AoE_AutonomyOfExperts
+    in_catalog: no
+    source_papers: ["arXiv:2501.13074"]
+    family: moe.router_free
+    params_formula: "E*(d*r + r*f_e + 2*d*f_e)  (W_down factorized into d*r, r*f_e)"
+    flops_per_token_formula: "E*2*d*r (all experts' low-rank pre-activation, norm ranking) + k*(rest of expert)"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {r: "low rank", k: "top-k by activation norm"}
+    max_scale_trained: {params: 4e9, active_params: "N", tokens: "1e11 (N)"}
+    quality_evidence: "Beats router-based MoE at comparable efficiency (700M-4B)."
+    speed_evidence: "Must read E*d*r weights per token: bad for batch-1 bandwidth."
+    trainability_notes: "ICML'25. Low OOpS priority."
+    verified: Y
+
+  - name: MoLE_LookupExperts
+    in_catalog: no
+    source_papers: ["arXiv:2503.15798"]
+    family: sparse_params.lookup_table
+    params_formula: "train: E*3*d*f_e (experts fed by embedding output); infer: V*E*d (LUT, offloadable) + router d*E"
+    flops_per_token_formula: "2*d*E (router) + E*d (weighted sum of gathered rows)"
+    state_bytes_per_token_formula: "0; per-token transfer E*d*b_w (e.g. 32*2048*2 = 128 KB)"
+    hyperparams: {E: "experts (all active)", V: "vocab"}
+    max_scale_trained: {params: 1e9, active_params: "~dense backbone", tokens: "~1e11 (N)"}
+    quality_evidence: "Matches MoE quality at equal training FLOPs (160M-1B)."
+    speed_evidence: "Dense-like latency; far faster than MoE with expert offloading."
+    trainability_notes: "Context-free experts (token-ID function). ICML'25. Small-scale only."
+    verified: Y
+
+  - name: UltraMemV2_MemoryLayer
+    in_catalog: no
+    source_papers: ["arXiv:2508.18756", "arXiv:2411.12364 (UltraMem v1)"]
+    family: sparse_params.product_key_memory
+    params_formula: "n_val*(value FFN: 2*d_v_in*d_v_out) + 2*sqrt(n_val)*d_key*heads + query proj d*d_key*heads"
+    flops_per_token_formula: "2*d*d_key*heads + 4*sqrt(n_val)*d_key*heads + topm*(PEER value FFN flops)"
+    state_bytes_per_token_formula: "0; weight bytes read per token ≈ keys(2*sqrt(n_val)*d_key*b_w) + topm*value_bytes"
+    hyperparams: {n_val: "values (millions)", topm: "retrieved values", heads: "memory heads", placement: "every block"}
+    max_scale_trained: {params: 1.2e11, active_params: 2.5e9, tokens: "multi-T (N)"}
+    quality_evidence: "Parity with 8-expert MoE at equal compute and params; +1.6 long-ctx memorization, +6.2 multi-round memorization, +7.9 ICL."
+    speed_evidence: "Significantly lower memory access than MoE (v1: up to 6x faster inference than MoE, N)."
+    trainability_notes: "Init and memory-to-FFN ratio critical; activation density > total params. ICLR'26."
+    verified: Y
+
+  - name: GroveMoE_AdjugateExperts
+    in_catalog: no
+    source_papers: ["arXiv:2508.07785"]
+    family: moe.heterogeneous
+    params_formula: "E*3*d*f_e + G*3*d*f_adj (one adjugate expert per group)"
+    flops_per_token_formula: "k*6*d*f_e + (#groups hit)*6*d*f_adj  (dynamic)"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {G: "groups", f_adj: "adjugate width"}
+    max_scale_trained: {params: "3.3e10 (N)", active_params: "3.14-3.28e9 (N)", tokens: "N"}
+    quality_evidence: "Comparable to larger OSS models (N)."
+    speed_evidence: "Dynamic active params."
+    trainability_notes: "Upcycled from Qwen3-30B-A3B base (N)."
+    verified: Y
+
+  - name: NullExperts_TopP_Routing
+    in_catalog: "partial (ZeroComputationExperts)"
+    source_papers: ["arXiv:2406.13233 AdaMoE", "arXiv:2410.07348 MoE++", "arXiv:2403.07652 top-p routing", "arXiv:2511.12609 Uni-MoE-2.0"]
+    family: moe.adaptive_k
+    params_formula: "MoE + ~0 (null/zero/copy/const experts: const has d params)"
+    flops_per_token_formula: "2*d*(E+E_null) + k_real_avg*6*d*f_e"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {E_null: "null experts", p: "top-p threshold"}
+    max_scale_trained: {params: "7e9 (MoE++, N); Mixtral 8x7B FT (AdaMoE)", active_params: "-", tokens: "1e12 (MoE++, N)"}
+    quality_evidence: "MoE++ beats vanilla MoE at equal size; AdaMoE -14.5% FLOPs, +1.7% ARC (N)."
+    speed_evidence: "MoE++ 1.1-2.1x expert throughput."
+    trainability_notes: "On batch-1, saved experts = saved weight bytes; good OOpS fit."
+    verified: Y
+
+  # ---------------- residual / norm / width ----------------
+  - name: DepthScaledSandwichNorm_TinyInit
+    in_catalog: "partial (SandwichNorm yes; depth-scaled init no)"
+    source_papers: ["arXiv:2504.07866 Pangu Ultra", "arXiv:2505.04519 Pangu Ultra MoE"]
+    family: norm.sandwich.init
+    params_formula: "4*d per layer (pre+post norm for attn and FFN)"
+    flops_per_token_formula: "~8*d extra per layer"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {gamma_post_init: "c/sqrt(L) (c_attn=0.283, c_mlp=0.432; check exact form)", tinyinit_std: "~ sqrt(1/(2*d*L)) (N)"}
+    max_scale_trained: {params: 7.18e11, active_params: 3.9e10, tokens: "1.32e13 (dense 135B, N)"}
+    quality_evidence: "Spike-free 135B (94 layers) dense and 718B MoE training."
+    speed_evidence: "negligible"
+    trainability_notes: "Most scale-proven deep-stack stabilizer in CN set."
+    verified: Y
+
+  - name: HybridNorm
+    in_catalog: no
+    source_papers: ["arXiv:2503.04598"]
+    family: norm.placement
+    params_formula: "3*d_h (QKV-norm gains, per head-shared) + d (post-FFN norm)"
+    flops_per_token_formula: "~4*(n_h+2*n_kv)*d_h + 4*d"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {first_layer_special: "Pre-Norm on block 0 (HybridNorm*)"}
+    max_scale_trained: {params: "7e9 MoE (N)", active_params: "1.3e9 (N)", tokens: "~1e12 (N)"}
+    quality_evidence: "Beats Pre-Norm and Post-Norm on dense and MoE."
+    speed_evidence: "negligible"
+    trainability_notes: "NeurIPS'25. Code BryceZhuo/HybridNorm."
+    verified: Y
+
+  - name: LayerNormScaling_LNS
+    in_catalog: no
+    source_papers: ["arXiv:2502.05795"]
+    family: norm.depth_scaling
+    params_formula: "0"
+    flops_per_token_formula: "d per norm (scale by 1/sqrt(l))"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {scale: "1/sqrt(layer_index)"}
+    max_scale_trained: {params: 7e9, active_params: 7e9, tokens: "N"}
+    quality_evidence: "Consistently better pretraining loss than Pre-LN and scaled variants, 130M-7B."
+    speed_evidence: "free"
+    trainability_notes: "NeurIPS'25. Free add-on."
+    verified: Y
+
+  - name: SeeDNorm
+    in_catalog: no
+    source_papers: ["arXiv:2510.22777"]
+    family: norm.dynamic
+    params_formula: "~3*d per norm (gamma, beta, alpha vectors; N)"
+    flops_per_token_formula: "~8*d per norm"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {}
+    max_scale_trained: {params: "~7e9 MoE (N)", active_params: "~1e9 (N)", tokens: "N"}
+    quality_evidence: "Beats RMSNorm, LayerNorm, DyT."
+    speed_evidence: "negligible"
+    trainability_notes: "Input-dependent gamma keeps norm information. ICLR'26."
+    verified: Y
+
+  - name: MUDD_DynamicDenseConnections
+    in_catalog: "no (related: HyperConnections_mHC, AttentionResiduals)"
+    source_papers: ["arXiv:2502.12170"]
+    family: residual.dense_dynamic
+    params_formula: "per layer l: d*h_m + h_m*4*(l+1)   (small MLP producing 4 streams x (l+1) weights)"
+    flops_per_token_formula: "2*d*h_m + 2*h_m*4*(l+1) + 2*4*(l+1)*d"
+    state_bytes_per_token_formula: "0 KV; per-token activation cache (l+1)*d*b (transient)"
+    hyperparams: {streams: "Q,K,V,R", h_m: "hidden of weight MLP"}
+    max_scale_trained: {params: 2.8e9, active_params: 2.8e9, tokens: "3e11 (Pile, N)"}
+    quality_evidence: "MUDDPythia-2.8B matches Pythia-6.9B; 1.8-2.4x compute-equivalent gain."
+    speed_evidence: "+0.23% params, +0.4% FLOPs; extra activation traffic negligible at batch 1."
+    trainability_notes: "ICML'25. JAX/PyTorch code released."
+    verified: Y
+
+  - name: FracConnections_VWN
+    in_catalog: "partial (HyperConnections_mHC)"
+    source_papers: ["arXiv:2503.14125", "arXiv:2511.11238"]
+    family: residual.width
+    params_formula: "Frac: ~m^2 + 2m scalars (+dynamic d*m); VWN: embedding r*d*V and GHC maps"
+    flops_per_token_formula: "Frac: ~d*m; VWN: O(r*d*d) in/out of backbone (N)"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {m: "fractions (Frac)", r: "virtual width ratio (VWN, up to 8)"}
+    max_scale_trained: {params: "7e9 MoE (Frac), MoE (VWN)", active_params: "1.3e9 (N)", tokens: "3e12 (Frac)"}
+    quality_evidence: "Frac keeps part of HC gains without widening; VWN ~log-linear loss gain vs width."
+    speed_evidence: "Frac: no memory widening."
+    trainability_notes: "ByteDance Seed. Cheaper siblings of HC/mHC."
+    verified: Y
+
+  # ---------------- depth recurrence ----------------
+  - name: LoopLM_Ouro
+    in_catalog: "no (SharedAttentionBlock partial)"
+    source_papers: ["arXiv:2510.25741"]
+    family: depth.recurrent_weight_tied
+    params_formula: "N_layers*layer_params + exit_gate d"
+    flops_per_token_formula: "R_eff*N_layers*layer_flops"
+    state_bytes_per_token_formula: "R*N_layers*2*n_kv*d_h*b (per-loop KV unless shared)"
+    hyperparams: {R: "4 (max loops)", exit: "learned Q-exit with entropy reg"}
+    max_scale_trained: {params: 2.6e9, active_params: 2.6e9, tokens: 7.7e12}
+    quality_evidence: "1.4B R4 ≈ 4B; 2.6B R4 matches or beats 8B on math and science."
+    speed_evidence: "R x compute; bandwidth win only if loop runs with weights resident (megakernel)."
+    trainability_notes: "Knowledge capacity ~2 bits/param unchanged; manipulation improves. Weights on HF."
+    verified: Y
+
+  - name: ParallelLoopTransformer_PLT
+    in_catalog: no
+    source_papers: ["arXiv:2510.24824", "arXiv:2606.18023 (LoopCoder-v2)"]
+    family: depth.recurrent.cross_loop_parallel
+    params_formula: "N_layers*layer_params + gates"
+    flops_per_token_formula: "R*N_layers*layer_flops (computed in one pass across R tokens)"
+    state_bytes_per_token_formula: "N_layers*2*n_kv*d_h*b (loop-1 KV shared) + (R-1)*N_layers*2*n_kv*d_h*b*W/t (gated SWA)"
+    hyperparams: {R: "loops (2-3)", W: "SWA window for loops>1"}
+    max_scale_trained: {params: "in-house MoE (N)", active_params: "N", tokens: "N"}
+    quality_evidence: "Matches serial looped models."
+    speed_evidence: "Near non-looped latency and KV."
+    trainability_notes: "Best fit for using idle FLOPs at batch 1 without extra weight bytes."
+    verified: Y
+
+  - name: PonderLM
+    in_catalog: no
+    source_papers: ["arXiv:2505.20674"]
+    family: depth.latent_iteration
+    params_formula: "base (no new params)"
+    flops_per_token_formula: "(P+1)*base_flops"
+    state_bytes_per_token_formula: "(P+1)*base KV (N)"
+    hyperparams: {P: "ponder steps (~3)"}
+    max_scale_trained: {params: "~1.4e9 (N)", active_params: "-", tokens: "~3e11 (N)"}
+    quality_evidence: "Comparable to vanilla with 2x params."
+    speed_evidence: "-"
+    trainability_notes: "Feeds back probability-weighted embedding. ICLR'26."
+    verified: Y
+
+  # ---------------- MTP / multi-token decoding ----------------
+  - name: FastMTP_SharedHead
+    in_catalog: "partial (MTPHead)"
+    source_papers: ["arXiv:2509.18362"]
+    family: head.mtp.shared_recursive
+    params_formula: "1 transformer layer + 2*d*d (fuse proj); LM head shared"
+    flops_per_token_formula: "D*(layer_flops + lmhead_flops(compressed vocab)) per draft round"
+    state_bytes_per_token_formula: "1 layer KV"
+    hyperparams: {D: "draft depth 3", vocab_compression: "language-aware"}
+    max_scale_trained: {params: 7e9, active_params: 7e9, tokens: "self-distilled FT (small)"}
+    quality_evidence: "Lossless (speculative verification)."
+    speed_evidence: "Acceptance 81/56/36% at depths 1/2/3; 2.03x average."
+    trainability_notes: "Code Tencent-BAC/FastMTP."
+    verified: Y
+
+  # ---------------- diffusion ----------------
+  - name: BlockDiffusion_SDAR
+    in_catalog: no
+    source_papers: ["arXiv:2510.06303", "arXiv:2512.15745 (LLaDA2.0)", "arXiv:2508.09192 (D2F)", "arXiv:2508.02193 (Seed Diffusion)"]
+    family: decoding.block_diffusion
+    params_formula: "base AR model (unchanged; + mask token)"
+    flops_per_token_formula: "per forward: B*base_flops; per generated token: base_flops*B*S/B = base_flops*S where S = denoise steps per block / tokens committed"
+    state_bytes_per_token_formula: "same as base (block-causal exact KV)"
+    hyperparams: {B: "block size 4-64", tau: "confidence threshold", S: "steps per block"}
+    max_scale_trained: {params: "1e11 (LLaDA2.0-flash); 3e10 (SDAR)", active_params: "~6e9 (LLaDA2.0-flash, N); 3e9 (SDAR-30B-A3B)", tokens: "AR pretrain + short adaptation"}
+    quality_evidence: "SDAR-30B MoE beats AR on GPQA/ChemBench; LLaDA2.0 near AR parity."
+    speed_evidence: "SDAR >5x theoretical tokens per forward, 2.3x wall-clock (H200). D2F 2.5x vs LLaMA3-8B on GSM8K."
+    trainability_notes: "Batch-1 decode multiplier = tokens committed per forward (weights read once). MoE: per-forward expert set = union over B tokens."
+    verified: Y
+
+  - name: MaskedDiffusionLM_LLaDA
+    in_catalog: no
+    source_papers: ["arXiv:2502.09992", "arXiv:2509.24389", "arXiv:2508.15487 (Dream)"]
+    family: decoding.masked_diffusion
+    params_formula: "standard transformer (bidirectional)"
+    flops_per_token_formula: "steps*seq_len*base_flops/gen_len (no exact KV; Fast-dLLM approximate cache)"
+    state_bytes_per_token_formula: "approximate block KV (Fast-dLLM) else recompute"
+    hyperparams: {steps: "denoise steps", remask: "low-confidence remasking"}
+    max_scale_trained: {params: 8e9, active_params: "8e9 (LLaDA); 1.4e9 (LLaDA-MoE)", tokens: "2.3e12 (LLaDA); 2e13 (LLaDA-MoE)"}
+    quality_evidence: "LLaDA-8B ≈ LLaMA3-8B; LLaDA-MoE SoTA among dLLMs."
+    speed_evidence: "Vanilla slow; Fast-dLLM up to 27.6x throughput."
+    trainability_notes: "Prefer block-causal (SDAR/D2F) for OOpS because it keeps exact KV cache."
+    verified: Y

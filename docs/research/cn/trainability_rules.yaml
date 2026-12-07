@@ -1,0 +1,336 @@
+# OOpS trainability rulebook, per operator family.
+# Companion to lowbit_trainability.md. Generated 2026-10-28.
+# Tag every claim: [primary] / [secondary] / [estimate]. See the .md for full citations.
+#
+# Fields per family:
+#   required_tricks     techniques that must be present for a genome to pass the trainability gate
+#   optional_tricks     known-good additions
+#   known_failures      reported failure modes (symptom -> cause -> fix)
+#   max_proven_scale    largest public successful run using this family
+#   lowbit_sensitivity  low-bit evidence and precision rules (weights / activations / state)
+#   hard_constraints    machine-checkable rules for the NAS filter
+
+version: 1
+date: 2026-10-28
+gpu_target: rtx3090ti_sm86   # no FP8/FP4 tensor cores; INT8 m16n8k32 and INT4 m16n8k64 mma available
+
+families:
+
+  softmax_attention_gqa:
+    required_tricks:
+      - name: qk_norm
+        detail: RMSNorm on q and k per head before RoPE/score
+        evidence: "OLMo 2 (grad spike score 0.108->0.069 with reorder+QK-norm), GLM-4.5, Qwen3, Gemma 3 [primary] https://arxiv.org/html/2501.00656v3 https://arxiv.org/html/2508.06471"
+        alternative: qk_clip (required instead if optimizer is Muon and QK-norm is not used)
+      - name: sdpa_output_gate
+        detail: head-specific sigmoid gate on the SDPA output before o_proj
+        evidence: "Removes attention sinks and massive activations; tolerates larger LR. 1.7B dense + 15B MoE on 3.5T; shipped in Qwen3-Next/Qwen3.5 [primary, abstract] https://arxiv.org/abs/2505.06708"
+        strength: strongly_recommended   # also lowers activation outliers, which helps low-bit
+    optional_tricks:
+      - attention_logit_softcap   # Gemma 2; superseded by QK-norm in Gemma 3 [secondary]
+      - zero_centered_weight_decayed_qk_norm   # Qwen3-Next: QK-norm gamma grew abnormally in Qwen3 [secondary]
+    known_failures:
+      - symptom: attention logits explode (>1000) -> loss spikes / divergence
+        cause: Muon or high LR without logit control
+        fix: QK-Clip tau=100 per head, or QK-norm
+        evidence: "Kimi K2, 9B-act/53B MoE with vanilla Muon [primary] https://arxiv.org/html/2507.20534v2"
+      - symptom: attention sink on first token + massive residual activations
+        cause: softmax must place mass somewhere; no gate
+        fix: output gate
+        evidence: "[primary, abstract] https://arxiv.org/abs/2505.06708"
+      - symptom: norm weights grow without bound
+        cause: QK-norm gamma not weight-decayed
+        fix: zero-centred RMSNorm + WD on gamma
+        evidence: "[secondary] Qwen3-Next blog via https://huggingface.co/docs/transformers/v4.57.1/en/model_doc/qwen3_next"
+    max_proven_scale:
+      - {model: GLM-4.5, params: 355B/32B, tokens: 23T, lab: Zhipu, tricks: QK-norm+Muon, tag: primary}
+      - {model: Qwen3-235B-A22B, params: 235B/22B, tokens: 36T, lab: Alibaba, tricks: QK-norm, tag: secondary}
+      - {model: Qwen3.5-397B-A17B, params: 397B/17B, tokens: undisclosed, lab: Alibaba, tricks: gated attention in 1:3 hybrid, tag: secondary}
+    lowbit_sensitivity:
+      weights: "q/k/v/o tolerate 2-4b QAT like other linears (ParetoQ quantizes all non-embedding linears) [primary]"
+      activations: "INT8 per-token is safe; A4 needs Hadamard rotation (QuEST) [primary, abstract]"
+      softmax_and_scores: keep FP16/FP32 (DeepSeek-V3 keeps attention core in BF16 under FP8) [primary]
+      kv_cache: "K per-channel (pre-RoPE preferred), V per-token, FP16 recent window; 2b KIVI ~lossless on Llama-2, 3b KVQuant <0.1 PPL [primary]; sm86: INT4/INT8 KV, no FP8"
+    hard_constraints:
+      - "has(qk_norm) or has(qk_clip)"
+      - "optimizer == muon -> has(qk_norm) or has(qk_clip)"
+
+  mla_latent_attention:
+    required_tricks:
+      - name: qk_clip_per_head
+        detail: "gamma_h=min(1,tau/Smax_h), tau=100; scale q^C,k^C by sqrt(gamma), q^R by gamma, leave shared k^R"
+        evidence: "Kimi K2 [primary] https://arxiv.org/html/2507.20534v2"
+        reason: QK-norm is incompatible with absorbed/cached latent keys
+      - name: decoupled_rope
+        evidence: "DeepSeek-V2/V3 [primary]"
+    optional_tricks:
+      - output_gate   # Kimi K3 uses "Gated MLA" [primary, card]
+      - compressed_sparse_attention   # DeepSeek-V4 CSA/HCA with FP4 lightning indexer [primary, card]
+    known_failures:
+      - symptom: logit explosion under Muon
+        fix: QK-Clip
+        evidence: "[primary] Kimi K2"
+    max_proven_scale:
+      - {model: Kimi K2, params: 1T/32B, tokens: 15.5T, lab: Moonshot, tag: primary}
+      - {model: DeepSeek-V3, params: 671B/37B, tokens: 14.8T, lab: DeepSeek, tag: primary}
+      - {model: Kimi K3 (Gated MLA, 24 of 93 layers), params: 2.8T/104B, tokens: undisclosed, lab: Moonshot, tag: primary_card}
+    lowbit_sensitivity:
+      weights: "MXFP4 W / MXFP8 A via QAT from SFT in Kimi K3 [primary, card]; INT4 weight-only on experts only in K2-Thinking (attention stays high precision) [primary, card]"
+      latent_kv: "No primary low-bit (<8b) study of MLA latent cache found [estimate: treat as sensitive, >=4b]"
+    hard_constraints:
+      - "has(qk_clip)"
+
+  gated_deltanet_kda:
+    description: delta-rule linear attention with gating (Gated DeltaNet, Kimi Delta Attention)
+    required_tricks:
+      - {name: l2_norm_qk, evidence: "required by delta rule stability; standard in fla [secondary]"}
+      - {name: short_conv_on_qkv, evidence: "GDN/KDA reference impls [secondary]"}
+      - {name: gated_output_norm, evidence: "GDN/KDA reference impls [secondary]"}
+      - {name: fp32_gate_decay_and_chunk_accumulation, evidence: "[estimate] standard practice; see MiniMax-M1 precision issue"}
+      - name: hybrid_with_full_attention
+        detail: ">=1 full/gated-softmax (or MLA) layer per 3-4 linear layers"
+        evidence: "Kimi Linear 3:1 [primary card]; Qwen3.5 3:1 [secondary]; Kimi K3 69:24 [primary card]"
+    optional_tricks:
+      - fine_grained_channel_gating   # KDA over GDN [primary, abstract] https://arxiv.org/abs/2510.26692
+      - nope_in_global_layers   # Kimi K3 [secondary]
+    known_failures:
+      - symptom: RL reward stalls; train/infer token-prob correlation drops
+        cause: precision mismatch between training and inference kernels; high-magnitude lm_head activations
+        fix: FP32 lm_head; align kernels
+        evidence: "MiniMax-M1 (lightning-attention hybrid) [primary, summary] https://arxiv.org/abs/2506.13585"
+      - symptom: passes perplexity, fails multi-hop / retrieval at scale
+        cause: finite state capacity
+        fix: keep enough full-attention layers; recall score gate (PLAN D5)
+        evidence: "MiniMax-M2 reverted to full attention [secondary]"
+      - symptom: low-bit checkpoint silently mis-scales decay/write gates
+        cause: per-module calibrated scales served by fused qkv/z and b/a GEMMs (1.82x / 2.75x mismatch)
+        fix: share one global scale per fused group
+        evidence: "[primary, abstract+summary] https://arxiv.org/abs/2609.04098"
+    max_proven_scale:
+      - {model: Kimi K3 (KDA), params: 2.8T/104B, tokens: undisclosed, lab: Moonshot, tag: primary_card}
+      - {model: Qwen3.5-397B-A17B (GDN), params: 397B/17B, tokens: undisclosed, lab: Alibaba, tag: secondary}
+      - {model: Kimi Linear (KDA), params: 48B/3B, tokens: 5.7T, lab: Moonshot, tag: primary_card}
+    lowbit_sensitivity:
+      weights: "NVFP4 W4A4 on all 48 GDN layers of a 27B hybrid matches BF16 within noise incl. RULER-64K; gate projections are least sensitive [primary, abstract]. MXFP4 QAT in Kimi K3 [primary, card]. <=3b unmeasured [estimate: plausible with QAT]"
+      state: "keep FP16/FP32; delta-rule state error plateaus instead of compounding [primary, abstract]"
+      verdict: moderate   # less sensitive than Mamba; more than FFN at <=3b is unknown
+    hard_constraints:
+      - "linear_to_full_ratio <= 4"
+      - "state_dtype in [fp16, fp32] and scan_accum == fp32"
+
+  mamba2_ssm:
+    required_tricks:
+      - {name: fp32_A_log_dt_and_state, evidence: "[secondary] mamba_ssm reference"}
+      - {name: hybrid_with_attention, evidence: "Hunyuan-TurboS AMF/MF blocks; Nemotron-H [primary, abstract]"}
+    known_failures:
+      - symptom: transformer PTQ methods collapse accuracy
+        cause: linear recurrence accumulates quantization error
+        fix: 8b x-input with sort-and-cluster, per-state-group B/C scaling
+        evidence: "Quamba2 [primary, summary] https://arxiv.org/abs/2503.22879"
+      - symptom: zero-ratio collapse in ternary QAT from pretrained checkpoint
+        cause: learnable quantization scales
+        fix: fixed/grouped scales + KD
+        evidence: "Ternary Mamba [primary, abstract] https://arxiv.org/abs/2606.18114"
+    max_proven_scale:
+      - {model: Hunyuan-TurboS, params: 560B/56B, tokens: 16T, lab: Tencent, tag: primary_abstract}
+      - {model: Nemotron-H-56B, params: 56B, tokens: "~20T [secondary]", lab: NVIDIA, precision: FP8 training, tag: primary_abstract}
+    lowbit_sensitivity:
+      weights: "W4A8 Mamba2-8B -1.6% (Quamba2); ternary 1.3B QAT within 0.3pp of Bi-Mamba on commonsense [primary, abstract]"
+      state: keep FP32
+      verdict: high   # most fragile mixer at low bit
+    hard_constraints:
+      - "lowbit_weights < 4 -> qat_required"
+      - "state_dtype == fp32"
+
+  lightning_linear_attention:
+    required_tricks:
+      - {name: deepnorm_or_post_norm, evidence: "MiniMax-01 [secondary]"}
+      - {name: hybrid_softmax_every_8, evidence: "MiniMax-01 7:1 [secondary] https://huggingface.co/MiniMaxAI/MiniMax-Text-01"}
+      - {name: fp32_lm_head_for_rl, evidence: "MiniMax-M1 [primary, summary]"}
+    known_failures:
+      - "RL train/infer mismatch (see gated_deltanet_kda)"
+      - "multi-hop recall failure at scale -> MiniMax-M2 dropped linear attention [secondary]"
+    max_proven_scale:
+      - {model: MiniMax-01/M1, params: 456B/45.9B, tokens: "~11T [secondary]", lab: MiniMax, tag: secondary}
+    lowbit_sensitivity:
+      verdict: unknown   # no primary low-bit study found [estimate]
+
+  residual_and_norm:
+    required_tricks:
+      - {name: pre_ln_rmsnorm, evidence: baseline}
+      - name: sublayer_output_norm
+        detail: Peri-LN / sandwich / OLMo-2 reordered norm
+        evidence: "Peri-LN up to 3.2B [primary, abstract] https://arxiv.org/abs/2502.02732; OLMo 2 32B [primary]; Gemma 2/3 [secondary]"
+        strength: strongly_recommended
+      - {name: no_weight_decay_on_embeddings, evidence: "OLMo 2 spike score 0.16 vs 0.092 [primary]"}
+      - {name: init_std_0.02_or_muP, evidence: "OLMo 2 spike score 0.40->0.03 [primary]; MiniCPM muP [primary]"}
+    optional_tricks:
+      - zero_centered_weight_decayed_rmsnorm   # Qwen3-Next [secondary]
+      - mHC   # DeepSeek: Sinkhorn projection of HC mixing to doubly-stochastic [primary, abstract] https://arxiv.org/abs/2512.24880
+      - attention_residuals_AttnRes   # Kimi K3 [primary, card], design not public in card
+      - subln   # BitNet native ternary [primary]
+    known_failures:
+      - symptom: massive activations, variance growth across depth
+        cause: Pre-LN only
+        fix: Peri-LN / output gate
+        evidence: "[primary, abstract] Peri-LN"
+      - symptom: severe training instability with widened residual
+        cause: unconstrained Hyper-Connections break identity mapping
+        fix: mHC
+        evidence: "[primary, abstract] https://arxiv.org/abs/2512.24880"
+      - symptom: slow grad-norm growth -> divergence; spikes grow with size
+        cause: depth-scaled init, missing QK-norm/output norm, WD on embeddings, eps=1e-5
+        fix: OLMo-2 recipe
+        evidence: "[primary] https://arxiv.org/html/2501.00656v3"
+    max_proven_scale:
+      - {component: mHC, model: DeepSeek-V4-Pro, params: 1.6T/49B, tokens: ">32T", tag: primary_card}
+      - {component: AttnRes, model: Kimi K3, params: 2.8T/104B, tag: primary_card}
+      - {component: output_norm, model: OLMo 2 32B, tokens: 6.6T, tag: primary}
+    lowbit_sensitivity:
+      norms: keep FP32/BF16 (DeepSeek-V3 under FP8) [primary]
+      residual_stream: "massive activations are the main obstacle to A8/A4; output gate + Peri-LN reduce them [primary, abstract]"
+    hard_constraints:
+      - "uses(hyper_connections) -> uses(mHC)"
+      - "weight_decay(embedding) == 0"
+
+  ffn_dense:
+    required_tricks:
+      - {name: swiglu_or_relu2, evidence: "SwiGLU standard; ReLU^2 for native ternary (BitNet 2B4T) [primary]"}
+    optional_tricks:
+      - smooth_swiglu   # FP8 at 2T tokens [secondary] https://arxiv.org/abs/2409.12517
+      - hadamard_rotation_on_down_proj_input   # QuEST, ERNIE FP8-QAT [primary abstract / secondary]
+    known_failures:
+      - symptom: FP8 divergence late in long training
+        cause: SwiGLU weight alignment -> outliers
+        fix: Smooth-SwiGLU
+        evidence: "[secondary] https://arxiv.org/abs/2409.12517"
+      - symptom: dominant W4A4 QAT error
+        cause: down_proj (FC2) input activation outliers
+        fix: keep A8 there or rotate
+        evidence: "[secondary] https://arxiv.org/abs/2505.14302"
+    max_proven_scale:
+      - {model: everything above, note: universal}
+    lowbit_sensitivity:
+      weights: "most tolerant; 2b QAT -1..-4pp, 3b -1..-2pp, 4b ~0 at 1-8B (ParetoQ) [primary]"
+      activations: "down_proj input is the bottleneck [secondary]"
+
+  moe_router_experts:
+    required_tricks:
+      - name: aux_loss_free_bias_balancing
+        detail: "bias on affinity for top-k only; update rate ~1e-3; frozen late (GLM-4.5 after 15T)"
+        evidence: "DeepSeek-V3, GLM-4.5 [primary]"
+      - {name: seq_level_aux_loss_1e-4, evidence: "DeepSeek-V3 alpha=1e-4, GLM-4.5 [primary]"}
+      - {name: sigmoid_scores, evidence: "DeepSeek-V3, GLM-4.5 [primary]"}
+      - {name: router_high_precision, evidence: "DeepSeek-V3 keeps gating out of FP8 [primary]"}
+    optional_tricks:
+      - batch_size_ramp   # GLM-4.5 16M->64M over 500B [primary]
+      - stable_latentmoe   # Kimi K3 [primary card], not described
+    known_failures:
+      - "expert collapse / imbalance without balancing [primary]"
+      - "low-bit router perturbs routing [estimate]: keep BF16"
+    max_proven_scale:
+      - {model: Kimi K3, params: 2.8T/104B, experts: "16 of 896 + 2 shared", tag: primary_card}
+      - {model: DeepSeek-V4-Pro, params: 1.6T/49B, tokens: ">32T", tag: primary_card}
+    lowbit_sensitivity:
+      experts: "INT4 QAT lossless (Kimi K2-Thinking) [primary card]; FP4 (DeepSeek-V4) [primary card]; 2-2.75b CCQ PTQ on ERNIE-4.5-300B claimed lossless, no numbers [primary card]; 2-3b QAT on MoE at 5-20B active: no public evidence [estimate]"
+      router: keep BF16/FP32
+    hard_constraints:
+      - "router_dtype in [bf16, fp32]"
+
+  embedding_and_lm_head:
+    required_tricks:
+      - {name: z_loss_1e-4, evidence: "OLMo 2 (1e-4 text / 1e-5 table conflict) [primary]; PaLM [secondary]"}
+      - {name: fp32_lm_head_for_rl_logprobs, evidence: "MiniMax-M1 [primary, summary]"}
+    optional_tricks:
+      - final_logit_softcap   # Gemma 2 [secondary]
+    known_failures:
+      - "output logit growth -> instability (mitigated by z-loss) [primary]"
+      - "RL train/infer mismatch from lm_head precision [primary, summary]"
+    lowbit_sensitivity:
+      embedding: "4b or weight-bit-matched lies on Pareto front; 8/16b off it (ParetoQ App. A.6) [primary]"
+      lm_head: ">=8b inference; FP32 for RL [primary/estimate]"
+    hard_constraints:
+      - "lm_head_bits >= 4"
+
+  mtp_head:
+    required_tricks:
+      - {name: loss_weight_schedule, detail: "0.3 -> 0.1", evidence: "DeepSeek-V3 (10T), GLM-4.5 (15T) [primary]"}
+    max_proven_scale:
+      - {model: DeepSeek-V3, params: 671B/37B, tokens: 14.8T, tag: primary}
+    lowbit_sensitivity:
+      verdict: "unknown; acceptance expected to drop at 2b (PLAN D11) [estimate]"
+
+  optimizer:
+    required_tricks:
+      - name: muon_with_wd_and_rms_match
+        detail: "NS 5 steps, momentum 0.95, update RMS 0.2*sqrt(max(n,m)), WD 0.1; AdamW for embeddings/norm/bias"
+        evidence: "Moonlight, Kimi K2, GLM-4.5 [primary]; DeepSeek-V4 [primary card]"
+        alternative: adamw (eps 1e-8, OLMo 2)
+      - {name: logit_control_when_muon, evidence: "Kimi K2 [primary]"}
+    optional_tricks:
+      - muP   # MiniCPM [primary]
+      - wsd_or_cosine   # GLM-4.5 found WSD under-fits in stable phase [primary]; MiniCPM uses WSD [primary]
+    known_failures:
+      - "Muon without QK-Clip: attention logits >1000 [primary]"
+      - "AdamW eps 1e-5: late grad-norm settling (OLMo) [primary]"
+    max_proven_scale:
+      - {optimizer: Muon, model: Kimi K2 1T/15.5T; DeepSeek-V4-Pro 1.6T/>32T, tag: primary}
+
+  lowbit_linear_qat:
+    required_tricks:
+      - {name: quantizer_by_bits, detail: "<=2b: SEQ (symmetric, no zero for 2b {-1.5,-0.5,0.5,1.5}); 3-4b: LSQ", evidence: "ParetoQ; HY-1.8B-2Bit [primary]"}
+      - {name: start_from_fp_checkpoint_then_qat, detail: "~10% of budget minimum; fraction grows with compute", evidence: "ParetoQ [primary]; Apple 2509.22935 [secondary]; BitCPM4 recommends >=40% [primary]"}
+      - {name: qat_tokens, detail: ">=10B (3-4b), >=30B (<=2b), >=100B ternary", evidence: "ParetoQ saturation; BitCPM4 350B; HY 89B [primary]; thresholds [estimate]"}
+      - {name: high_precision_embed_head_router_norms, evidence: "ParetoQ, DeepSeek-V3 [primary]"}
+    optional_tricks:
+      - hadamard_rotation_for_a4   # QuEST [primary abstract]
+      - trust_gradient_estimator   # QuEST
+      - deadzone_reactivation   # Tequila [primary]
+      - sparse_ternary_1.25b_with_arenas   # Sherry [primary]; memory-only win
+      - distillation_from_fp_teacher   # HY-1.8B-2Bit, Ternary Mamba [primary]
+      - native_ternary_recipe   # BitNet: subLN, ReLU^2, two-stage LR, WD->0 in stage 2 [primary]
+    known_failures:
+      - "deadzone trapping in ternary QAT (Tequila) [primary]"
+      - "representational collapse in sparse ternary (Sherry) [primary]"
+      - "learnable-scale zero-ratio collapse on recurrences (Ternary Mamba) [primary abstract]"
+      - "commonsense averages hide math/code loss: BitCPM4-0.5B GSM8K 25.6 vs 52.1 [primary]"
+      - "PTQ degradation grows with tokens/param; over-trained small models are worst PTQ candidates (Kumar; Ouyang/Tencent) [primary abstract]"
+    quality_vs_bits_1to10B:   # QAT delta vs BF16, zero-shot avg pp
+      "4": "0 .. -1.2 (PTQ: -3 .. -5) [primary]"
+      "3": "-0.8 .. -1.8 [primary]"
+      "2.5": "-2 .. -3 [estimate]"
+      "2": "-1.1 .. -4 [primary]"
+      "1.58": "-3.5 .. -6 commonsense; up to -13 on math/code [primary]"
+    max_proven_scale:
+      - {variant: native ternary, model: BitNet b1.58 2B4T, params: 2B, tokens: 4T, tag: primary}
+      - {variant: 2b QAT product, model: HY-1.8B-2Bit, params: 1.8B, qat_tokens: 89B, tag: primary}
+      - {variant: 2b QAT research, model: ParetoQ LLaMA-3 8B, tag: primary}
+      - {variant: INT4 QAT, model: Kimi K2-Thinking, params: 1T/32B, tag: primary_card}
+      - {variant: MXFP4 QAT, model: Kimi K3, params: 2.8T/104B, tag: primary_card}
+    ampere_kernels:
+      fast:
+        - "W{2,3,4}A16 register-dequant + FP16 mma (Marlin: ~3.9x vs FP16 on A10/GA102 at batch<=16-32) [primary summary]"
+        - "W{4,8}A8 INT8 mma m16n8k32 (~320 TOPS dense on 3090 Ti) [secondary]"
+      niche:
+        - "W4A4 INT4 mma m16n8k64 (~640 TOPS); Ampere-only, few maintained kernels [secondary/estimate]"
+        - "BitBLAS INT2xINT8 (README 8x vs cuBLAS FP16 GEMV on A100) [secondary]"
+      not_proven_on_gpu:
+        - "ternary LUT (bitnet.cpp TL, T-MAC) is CPU-only; packed ternary Triton GEMV 4.6x slower than FP16 cuBLAS [secondary]"
+        - "LUT Tensor Core is a simulated hardware proposal [primary abstract]"
+      note: "2b vs 4b kernel gain ~1.24x on large shapes, minimal at 1-8B shapes (ParetoQ, H100) [primary]"
+
+  kv_cache_quant:
+    required_tricks:
+      - {name: key_per_channel_value_per_token, evidence: "KIVI, KVQuant [primary]"}
+      - {name: fp16_recent_window, evidence: "KIVI residual window [primary summary]"}
+    optional_tricks:
+      - pre_rope_key_quant   # KVQuant
+      - nonuniform_datatypes_and_outlier_sparse   # KVQuant
+    max_proven_scale:
+      - {method: KIVI 2b, models: "Llama-2/Falcon/Mistral <=13B", tag: primary_summary}
+      - {method: QServe KV4, models: "up to 72B-class serving", tag: secondary}
+      - {method: FP8 KV, model: Qwen3.8-27B hybrid (Minima), tag: primary_abstract}
+    lowbit_sensitivity:
+      "2b": "little-to-no drop on Llama-2 (KIVI) [primary summary]"
+      "3b": "<0.1 PPL (KVQuant) [primary]"
+      sm86_note: "no FP8; use INT4/INT8 with FP16 scales [estimate]"

@@ -1,0 +1,33 @@
+# leaderboard / blog display name (lower-cased on load) -> HF repo id. Only names the automatic token matcher cannot
+# resolve unambiguously. Entries whose target is not in the checkpoint set are ignored at load.
+"Llama 4 Maverick": meta-llama/Llama-4-Maverick-17B-128E-Instruct
+"Llama 4 Scout": meta-llama/Llama-4-Scout-17B-16E-Instruct
+"Llama 4 Maverick (17Bx128E) Instruct FP8": meta-llama/Llama-4-Maverick-17B-128E-Instruct
+"Llama 4 Scout (17Bx16E) Instruct": meta-llama/Llama-4-Scout-17B-16E-Instruct
+"Mistral Large 4": mistralai/Mistral-Large-4-1T-A52B
+"Mistral Large 4 (high)": mistralai/Mistral-Large-4-1T-A52B
+"Mistral Large 4 (medium)": mistralai/Mistral-Large-4-1T-A52B
+"Mistral Large 4 1029 open": mistralai/Mistral-Large-4-1T-A52B
+"Nemotron 3 Nano": nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16
+"Nemotron 3 Nano (non-reasoning)": nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16
+"Nemotron 3 Nano 4B": nvidia/NVIDIA-Nemotron-3-Nano-4B-BF16
+"Nemotron 3 Ultra": nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16
+"Nemotron 3.5 Bolt 74B-A9B": nvidia/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-BF16
+"Nemotron 3.5 Bolt E4B 4GB": nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB
+"Nemotron 3.5 Lightning": nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16
+"Command A": CohereLabs/c4ai-command-a-03-2025
+"Command A+": CohereLabs/command-a-plus-05-2026-bf16
+"HyperCLOVA X SEED Think (32B)": naver-hyperclovax/HyperCLOVAX-SEED-Think-32B
+"Apriel-v1.6-15B-Thinker": ServiceNow-AI/Apriel-1.6-15b-Thinker
+"Apertus 70B Instruct": swiss-ai/Apertus-70B-Instruct-2509
+"Apertus 8B Instruct": swiss-ai/Apertus-8B-Instruct-2509
+"OLMo 2 7B Instruct November 2024": allenai/OLMo-2-1124-7B-Instruct
+"OLMo 2 13B Instruct November 2024": allenai/OLMo-2-1124-13B-Instruct
+"OLMo 2 32B Instruct March 2025": allenai/OLMo-2-0325-32B-Instruct
+"OLMoE 1B-7B Instruct January 2025": allenai/OLMoE-1B-7B-0125-Instruct
+"Jamba Reasoning 3B": ai21labs/AI21-Jamba-Reasoning-3B
+"Qwen3-Max-Thinking": null
+"K2-1T-A32B": moonshotai/Kimi-K2-Instruct
+"K2.5-1T-A32B": moonshotai/Kimi-K2.5
+"DS-V4-Pro Max": deepseek-ai/DeepSeek-V4-Pro
+"Gemma4-31B": google/gemma-4-31B-it

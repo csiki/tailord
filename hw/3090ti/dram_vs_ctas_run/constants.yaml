@@ -1,0 +1,48 @@
+meta:
+  run_id: 20261028T224810-a33fea-full
+  suite: full
+  valid: true
+  contaminated: false
+  exclusive_at_start: true
+  guard_reasons_at_start: []
+  allow_shared: false
+  reps: 50
+  failed: {}
+  seconds: 57.7
+  ci: ci95 = bootstrap 95% CI of the median; ci_rel = half-width / value
+  env:
+    clock_mode: unlocked
+    cuda_runtime: '12.6'
+    device_name: NVIDIA GeForce RTX 3090 Ti
+    driver: 530.30.02
+    gpu_name: NVIDIA GeForce RTX 3090 Ti
+    gpu_uuid: GPU-d4b22eae-ce54-8b3f-b1c8-f0ec2cd673ea
+    host: lilith
+    l2_bytes: 6291456
+    max_mem_mhz: 10501
+    max_sm_mhz: 2100
+    nvml_index: 1
+    pci_bus_id: '00000000:08:00.0'
+    power_limit_w: 450.0
+    python: 3.10.12
+    ref_sm_mhz: 1860.0
+    sm_count: 84
+    torch: 2.10.0+cu126
+    triton: 3.6.0
+dram:
+  min_ctas_for_90pct_peak: 32
+  read_gbps_by_ctas:
+    1: 52.8
+    2: 105.4
+    4: 209.0
+    8: 404.5
+    16: 734.3
+    32: 923.0
+    42: 926.3
+    64: 926.3
+    84: 929.6
+    126: 929.6
+    168: 929.6
+    252: 929.6
+    336: 929.6
+    672: 929.6

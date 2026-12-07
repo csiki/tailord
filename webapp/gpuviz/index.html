@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GPU·viz — RTX 3090 Ti</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand"><span class="logo">◆</span> GPU·viz <span class="sub">RTX 3090 Ti · GA102 · sm_86</span></div>
+  <div class="group">
+    <select id="dataset" title="captured model"></select>
+    <div id="scenarios" class="tabs"></div>
+  </div>
+  <div class="group" id="modes" title="Measured = captured run (nsys + per-CTA PTX trace). Simulated = the calibrated model's prediction.">
+    <button data-mode="measured" class="on">Measured</button>
+    <button data-mode="simulated">Simulated</button>
+  </div>
+  <div class="group transport">
+    <button id="btnStart" title="restart (Home)">⏮</button>
+    <button id="btnPrev" title="previous kernel (←)">◂</button>
+    <button id="btnPlay" title="play / pause (space)">▶</button>
+    <button id="btnNext" title="next kernel (→)">▸</button>
+    <label class="speed">K =
+      <input id="speed" type="range" min="0" max="7" step="0.05" value="3">
+      <span id="speedLbl">1000×</span> slower
+    </label>
+    <span id="clock" class="clock">t = 0 µs</span>
+  </div>
+</header>
+
+<main>
+  <section id="dieWrap" class="panel">
+    <div class="ptitle">Chip <span class="hint">hover an SM · click to pin · colours = model op running there</span>
+      <span class="legend" id="legend"></span></div>
+    <canvas id="die"></canvas>
+    <div id="tooltip" class="tooltip hidden"></div>
+  </section>
+
+  <aside id="side">
+    <section class="panel" id="nowPanel">
+      <div class="ptitle">Now running</div>
+      <div id="now"></div>
+    </section>
+    <section class="panel" id="modelPanel">
+      <div class="ptitle">Model <span class="hint" id="modelHint"></span></div>
+      <canvas id="modelmap"></canvas>
+    </section>
+    <section class="panel grow" id="codePanel">
+      <div class="ptitle">Kernel source <span class="hint" id="codeHint"></span></div>
+      <div id="code"></div>
+    </section>
+  </aside>
+
+  <section id="bottom" class="panel">
+    <div class="ptitle">Timeline
+      <span class="hint">click/drag = seek · wheel = zoom · shift+drag = pan · double-click = reset zoom</span>
+      <span class="toggles">
+        <label><input type="checkbox" id="showIdle" checked> highlight unused capacity</label>
+      </span>
+    </div>
+    <canvas id="timeline"></canvas>
+  </section>
+
+  <section id="insights" class="panel">
+    <div class="ptitle">Unused capacity &amp; opportunities <span class="hint">per op family over the whole scenario</span></div>
+    <div id="insightBody"></div>
+  </section>
+</main>
+<footer id="foot"></footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

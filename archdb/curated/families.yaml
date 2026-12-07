@@ -1,0 +1,173 @@
+# Hand-curated training recipes per family (pretrain / post-train). Every value is copied from a sentence in
+# build/paper_facts.parquet (arxiv id given) or an official config in build/training_configs.parquet; `evidence` quotes it.
+# Automatically extracted facts for all reports: build/training_facts.parquet (scripts/build_training.py).
+families:
+- family: gpt-neox-20b
+  arxiv: "2204.06745"
+  models: [EleutherAI/gpt-neox-20b]
+  pretrain: {data: the_pile, lr: 0.97e-5, schedule: "cosine to 10%", batch_tokens: 3.15e6, seq_len: 2048, steps: 150000,
+             optimizer: "AdamW + ZeRO", betas: [0.9, 0.95], eps: 1.0e-8, hardware: "96x A100-SXM4-40GB (12 servers x 8)"}
+  evidence: ["learning rate of 0.97e-5", "approximately 3.15M tokens, or 1538 contexts of 2048 tokens each, and train for a total of 150,000 steps, decaying the learning rate with a cosine schedule to 10%", "twelve Supermicro AS-4124GO-NART servers, each with eight NVIDIA A100-SXM4-40GB GPUs"]
+- family: opt
+  arxiv: "2205.01068"
+  models: [facebook/opt-125m, facebook/opt-1.3b, facebook/opt-6.7b, facebook/opt-13b, facebook/opt-30b, facebook/opt-66b]
+  pretrain: {tokens: 180e9, optimizer: AdamW, betas: [0.9, 0.95], weight_decay: 0.1, schedule: "linear warmup 2000 steps (175B) / 375M tokens (small), decay to 10% over 300B tokens",
+             hardware: "992x A100-80GB (OPT-175B), FSDP + Megatron TP", mfu_note: "147 TFLOP/s per GPU"}
+  evidence: ["Our final corpus contains roughly 180B tokens.", "We trained OPT-175B on 992 80GB A100 GPUs"]
+- family: bloom
+  arxiv: "2211.05100"
+  pretrain: {schedule: "cosine over 410B tokens, warmup 375M tokens", hardware: "384x A100-80GB (48 nodes x 8)", precision: bf16, achieved: "156 TFLOPs per A100"}
+- family: llama1
+  arxiv: "2302.13971"
+  models: [huggyllama/llama-7b]
+  pretrain: {tokens: {7B: 1.0e12, 13B: 1.0e12, 33B: 1.4e12, 65B: 1.4e12}, batch_tokens: 4.0e6, optimizer: AdamW, betas: [0.9, 0.95],
+             schedule: "cosine to 10%, 2000 warmup steps", hardware: "2048x A100-80GB", throughput: "380 tokens/s/GPU (65B)", wall: "~21 days for 1.4T tokens (65B)"}
+- family: pythia
+  arxiv: "2304.01373"
+  models: [EleutherAI/pythia-160m, EleutherAI/pythia-410m, EleutherAI/pythia-1b, EleutherAI/pythia-1.4b, EleutherAI/pythia-2.8b, EleutherAI/pythia-6.9b, EleutherAI/pythia-12b]
+  pretrain: {data: "the_pile (334B tokens GPT-NeoX tok) or pile_dedup (207B, ~1.5 epochs)", tokens: 299892736000, batch_tokens: 2097152, seq_len: 2048,
+             configs: "build/training_configs.parquet repo EleutherAI/pythia models/*.yml (exact lr, min_lr, optimizer, fp16)", curves: "build/curves.parquet (per-checkpoint lm-eval)"}
+- family: cerebras-gpt
+  arxiv: "2304.03208"
+  pretrain: {data: the_pile, tokenized_tokens: 371e9, optimizer: AdamW, betas: [0.9, 0.95], note: "compute-optimal 20 tokens/param (Chinchilla)"}
+- family: phi-1
+  arxiv: "2306.11644"
+  models: [microsoft/phi-1]
+  pretrain: {data: "6B filtered Stack+StackOverflow + <1B GPT-3.5 synthetic textbooks (<7B unique)", tokens: 51e9, gpu_hours: 770, hardware: "8x A100, 4 days",
+             precision: fp16, optimizer: AdamW, schedule: "linear-warmup-linear-decay", dropout: 0.1, finetune: "<200M tokens code exercises"}
+- family: phi-1.5
+  arxiv: "2309.05463"
+  models: [microsoft/phi-1_5]
+  pretrain: {data: "phi-1 data (7B) + ~20B synthetic textbook-like tokens; 80% synthetic / 20% phi-1 data", tokens: 150e9, batch_size: 2048}
+- family: llama2
+  arxiv: "2307.09288"
+  models: [meta-llama/Llama-2-7b-hf, meta-llama/Llama-2-13b-hf, meta-llama/Llama-2-70b-hf]
+  pretrain: {tokens: 2.0e12, schedule: "cosine, warmup 2000 steps, final lr 10% of peak"}
+  posttrain:
+    - {stage: sft, lr: 2.0e-5, schedule: cosine, weight_decay: 0.1, batch_size: 64, seq_len: 4096}
+    - {stage: reward_model, note: "separate Helpfulness and Safety reward models; safety RM on Meta Safety + Anthropic Harmless mixed 90/10 with helpfulness"}
+    - {stage: rlhf_ppo, versions: "RLHF-V1..V5 (rejection sampling + PPO)", ppo_batch: 512, ppo_clip: 0.2, ppo_minibatch: 64}
+    - {stage: safety_context_distillation}
+- family: baichuan2
+  arxiv: "2309.10305"
+  pretrain: {tokens: 2.6e12, scaling_ladder: "10M-3B models up to 1T tokens"}
+  posttrain: [{stage: sft}, {stage: rlhf_ppo, lr: 5.0e-6, grad_clip: 0.5, ppo_clip: 0.1}]
+- family: qwen1
+  arxiv: "2309.16609"
+  models: [Qwen/Qwen-1_8B, Qwen/Qwen-7B, Qwen/Qwen-14B]
+  pretrain: {schedule: "cosine, min lr 10% of peak", optimizer: AdamW}
+  posttrain: [{stage: sft}, {stage: reward_model}, {stage: rlhf_ppo, peak_lr: 2.0e-5, steps: 50000, note: "RLHF model significantly outperforms SFT in human eval"}]
+- family: falcon
+  arxiv: "2311.16867"
+  models: [tiiuae/falcon-7b, tiiuae/falcon-40b, tiiuae/falcon-180B]
+  pretrain: {tokens: {180B: 3.5e12}, data: refinedweb, hardware: "up to 4096x A100 (AWS p4d)", weight_decay: 0.1, stability: "z-loss", warmup: "long warm-up over 100B tokens"}
+- family: llm360-amber
+  arxiv: "2312.06550"
+  models: [LLM360/Amber, LLM360/CrystalCoder]
+  pretrain: {tokens: {Amber: 1.25e12, CrystalCoder: 1.4e12}, lr: 3.0e-4, min_lr: 3.0e-5, schedule: cosine, optimizer: AdamW, betas: [0.9, 0.95],
+             batch_size: 2240, hardware: "224x A100-80GB (56 DGX nodes x 4)"}
+  posttrain: [{stage: sft, lr: 2.0e-5, epochs: 3, warmup_ratio: 0.04, hardware: "8x A100-80G FSDP (FastChat)"}, {stage: dpo, model: AmberSafe}]
+- family: tinyllama
+  arxiv: "2401.02385"
+  models: [TinyLlama/TinyLlama-1.1B-intermediate-step-1431k-3T]
+  pretrain: {tokens: 3.0e12, unique_tokens: "~1T, ~3 epochs", lr: 4.0e-4, min_lr: 4.0e-5, schedule: cosine, warmup_steps: 2000, optimizer: AdamW, betas: [0.9, 0.95],
+             batch_tokens: 1.8e6, cooldown_batch_tokens: 7.2e6, hardware: "16x A100-40G (paper also mentions 16 nodes x 4)", throughput: "24,000 tokens/s per A100-40G"}
+- family: deepseek-llm
+  arxiv: "2401.02954"
+  models: [deepseek-ai/deepseek-llm-7b-base, deepseek-ai/deepseek-llm-67b-base]
+  pretrain: {tokens: 2.0e12, optimizer: AdamW, betas: [0.9, 0.95], weight_decay: 0.1, init_std: 0.006,
+             schedule: "multi-step: peak after 2000 warmup steps, 31.6% after 80% of tokens (then 10%)", note: "multi-step equals cosine final quality"}
+  posttrain: [{stage: sft, instances: ">1M", lr: {7B: 1.0e-5, 67B: 5.0e-6}}, {stage: dpo, epochs: 1, lr: 5.0e-6, batch_size: 512}]
+- family: mixtral
+  arxiv: "2401.04088"
+  posttrain: [{stage: sft}, {stage: dpo}]
+- family: olmo1
+  arxiv: "2402.00838"
+  models: [allenai/OLMo-7B, allenai/OLMo-1B]
+  pretrain: {tokens: ">=2T", data: dolma, configs: "build/training_configs.parquet repo allenai/OLMo configs/official-*", hardware: "A100-40GB (LUMI MI250X variant also)"}
+  posttrain: [{stage: sft, data: tulu2_mix}, {stage: dpo, data: ultrafeedback}]
+- family: nemotron-4
+  arxiv: "2402.16819"
+  models: [nvidia/Nemotron-4-15B]
+  pretrain: {tokens: 8.0e12, data: "English + 53 languages + 43 programming languages", hardware: "3072x H100-80GB (384 DGX H100 nodes)", activation: squared_relu,
+             norms: "no bias, untied embeddings, RoPE, SentencePiece", batch_ramp: "data parallel 96 -> 384 as batch ramped up"}
+- family: stablelm2
+  arxiv: "2402.17834"
+  models: [stabilityai/stablelm-2-1_6b]
+  pretrain: {gpu_hours: 92000, hardware: "512x A100-40GB (64 P4d)", batch_tokens: 8388608, lr_peak: 1.0e-3, warmup_steps: 9720, precision: "bf16, fp32 all-reduce", z_loss: true, seq_len: 4096, vocab: 100289}
+  posttrain: [{stage: sft, epochs: 6, batch_size: 256, lr: 3.0e-6, warmup_steps: 100}, {stage: dpo}]
+- family: yi
+  arxiv: "2403.04652"
+  models: [01-ai/Yi-6B, 01-ai/Yi-34B]
+  pretrain: {tokens: 3.1e12, data: "English + Chinese, cascaded dedup + quality filtering", seq_len: 4096,
+             long_context: "continued pretraining on 10B tokens with upsampled long sequences, RoPE ABF, 200K"}
+- family: gemma1
+  arxiv: "2403.08295"
+  models: [google/gemma-2b, google/gemma-7b]
+  pretrain: {tokens: {2B: 3.0e12, 7B: 6.0e12}, seq_len: 8192, hardware: {2B: "512 TPUv5e (2 pods)", 7B: "4096 TPUv5e (16 pods)"}}
+  posttrain: [{stage: sft}, {stage: rlhf, reward_model: "English preference data"}]
+- family: internlm2
+  arxiv: "2403.17297"
+  posttrain: [{stage: sft}, {stage: reward_model, pairs: 2.4e6, kind: conditional}, {stage: rlhf_ppo, variant: "COOL RLHF, 3 online rounds"}]
+- family: minicpm
+  arxiv: "2404.06395"
+  models: [openbmb/MiniCPM-2B-sft-bf16]
+  pretrain: {schedule: WSD, batch_tokens: 3.93e6, lr_peak: 0.01, note: "SFT data mixed into decay stage improves results"}
+  posttrain: [{stage: sft}, {stage: dpo, epochs: 1, lr: 1.0e-5, mtbench: "6.89 -> 7.25"}]
+- family: phi-3
+  arxiv: "2404.14219"
+  models: [microsoft/Phi-3-mini-4k-instruct, microsoft/Phi-3-small-8k-instruct, microsoft/Phi-3-medium-4k-instruct]
+  pretrain: {tokens: {mini_3.8B: 3.3e12, small_7B: 4.8e12, medium_14B: 4.8e12}, precision: bf16, long_context: "LongRope to 128K"}
+  posttrain: [{stage: sft}, {stage: dpo}]
+- family: openelm
+  arxiv: "2404.14619"
+  pretrain: {tokens: 1.8e12, data: "RefinedWeb + dedup Pile + RedPajama subset + Dolma v1.6 subset", optimizer: AdamW, schedule: "cosine, 5k warmup iters, final 10%",
+             configs: "build/training_configs.parquet repo apple/corenet"}
+- family: deepseek-v2
+  arxiv: "2405.04434"
+  models: [deepseek-ai/DeepSeek-V2, deepseek-ai/DeepSeek-V2-Lite]
+  pretrain: {tokens: 8.1e12, hardware: H800, cost: "172.8K GPU hours per trillion tokens (DeepSeek 67B: 300.6K)",
+             batch: "ramp 2304 -> 9216 sequences over first 225B tokens", schedule: "warmup + step decay"}
+  posttrain: [{stage: sft, sessions: 1.5e6}, {stage: reward_model}, {stage: rl_grpo}]
+- family: ouro
+  arxiv: "2510.25741"
+  models: [ByteDance/Ouro-1.4B, ByteDance/Ouro-2.6B]
+  pretrain: {stages: "see effects table 2510.25741/0 (3T+3T stable, 1.4T CT anneal, 20B LongCT, 300B mid-training)", recurrent_steps: "8 then 4", optimizer: AdamW, betas: [0.9, 0.95], weight_decay: 0.1}
+# ---- from lab blogs (raw/manual/blogs, 2026-11-13); evidence = verbatim sentences in blog_facts ----
+- family: llama4
+  source: https://ai.meta.com/blog/llama-4-multimodal-intelligence/
+  models: [meta-llama/Llama-4-Scout-17B-16E, meta-llama/Llama-4-Scout-17B-16E-Instruct, meta-llama/Llama-4-Maverick-17B-128E, meta-llama/Llama-4-Maverick-17B-128E-Instruct]
+  arch: {moe: "Maverick: 17B active / 400B total, 128 routed experts + 1 shared, top-1 routed; Scout: 17B active, 16 experts; Behemoth (teacher, unreleased): 288B active, 16 experts, ~2T total",
+         attention: "interleaved attention layers without positional embeddings (iRoPE)", multimodal: early fusion, context: "Scout 10M (pre/post-trained at 256K)"}
+  pretrain: {tokens: ">30T (text+image+video), >2x Llama 3", languages: "200 (100+ with >1B tokens each), 10x more multilingual tokens than Llama 3", precision: FP8, mid_training: "long-context extension"}
+  posttrain: {pipeline: "lightweight SFT -> online RL -> lightweight DPO", data_filter: ">50% of SFT data tagged easy removed (95% for Behemoth)", distillation: "co-distilled from Behemoth"}
+  evidence: ["Llama 4 Maverick models have 17B active parameters and 400B total parameters.", "MoE layers use 128 routed experts and a shared expert.", "Each token is sent to the shared expert and also to one of the 128 routed experts.", "The overall data mixture for training consisted of more than 30 trillion tokens", "lightweight supervised fine-tuning (SFT) > online reinforcement learning (RL) > lightweight direct preference optimization (DPO)", "the use of interleaved attention layers without positional embeddings", "Llama 4 Scout is both pre-trained and post-trained with a 256K context length"]
+- family: gemma3n
+  source: https://developers.googleblog.com/en/introducing-gemma-3n-developer-guide/
+  arch: {matformer: "E4B nests an E2B sub-model trained jointly; slice by FFN hidden dim per layer (8192-16384) and layer skipping",
+         ple: "Per-Layer Embeddings: E2B / E4B have 5B / 8B total params, ~2B / ~4B must sit in accelerator memory",
+         kv_sharing: "middle-layer K/V (local + global attention) shared with all top layers; 2x prefill vs Gemma 3 4B"}
+  results: {lmarena_e4b: ">1300"}
+  evidence: ["While the Gemma 3n E2B and E4B models have a total parameter count of 5B and 8B respectively", "primarily by adjusting the feed forward network hidden dimension per layer (from 8192 to 16384) and selectively skipping some layers", "The keys and values of the middle layer from local and global attention are directly shared with all the top layers, delivering a notable 2x improvement on prefill performance compared to Gemma 3 4B."]
+- family: qwen3.5
+  source: https://qwen.ai/blog?id=qwen3.5
+  models: [Qwen/Qwen3.5-397B-A17B]
+  arch: {mixer: "Gated DeltaNet + Gated Attention hybrid (Qwen3-Next architecture)", moe: "397B total / 17B active, higher-sparsity MoE", mtp: true, multimodal: "early text-vision fusion", context: "1M input"}
+  pretrain: {precision: "native FP8 pipeline (activations, routing, GEMM; BF16 kept in sensitive layers): ~50% activation memory, >10% speedup", tokens: "tens of trillions"}
+  posttrain: {note: "gains over Qwen3 mainly from scaling RL tasks/environments; FP8 end-to-end RL, rollout router replay, speculative decoding in rollouts"}
+  throughput: {vs_qwen3_max: "decode 8.6x @32k, 19.0x @256k", vs_qwen3_235b_a22b: "decode 3.5x / 7.2x"}
+  evidence: ["Built on Qwen3-Next architecture—higher-sparsity MoE, Gated DeltaNet + Gated Attention hybrid attention, stability optimizations, and multi-token prediction.", "Under the 32k/256k context length, the decoding throughput of Qwen3.5-397B-A17B is 8.6x/19.0x that of Qwen3-Max", "Qwen3.5-397B-A17B matches the >1T-parameter Qwen3-Max-Base."]
+- family: qwen3.6-27b
+  source: https://qwen.ai/blog?id=qwen3.6-27b
+  models: [Qwen/Qwen3.6-27B]
+  arch: {dense: "27B dense, thinking + non-thinking modes, multimodal"}
+  results: {swe_bench_verified: 77.2, swe_bench_pro: 53.5, terminal_bench_2: 59.3, gpqa_diamond: 87.8, note: "dense 27B beats Qwen3.5-397B-A17B (76.2 / 50.9 / 52.5) on agentic coding"}
+  eval_protocol: "SWE-bench: internal agent scaffold (bash + file-edit), temp 1.0, top_p 0.95, 200K context"
+  evidence: ["SWE-bench Verified (77.2 vs. 76.2), SWE-bench Pro (53.5 vs. 50.9), Terminal-Bench 2.0 (59.3 vs. 52.5)", "Qwen3.6-27B achieves 87.8 on GPQA Diamond"]
+- family: mistral-large-4
+  source: https://mistral.ai/news/mistral-large-4-oss/
+  models: [mistralai/Mistral-Large-4-1T-A52B]
+  arch: {params: "1T total (repo name: A52B active)", multimodal: native}
+  posttrain: {rl: "BrowseComp 75% (SFT) -> 84.5% after RL; B3 agent-security 93.3% -> 97.1%"}
+  results: {terminal_bench_4: 41}
+  evidence: ["Our RL pipeline enabled us to reach 84.5% on BrowseComp (starting from an SFT checkpoint that was achieving 75%).", "On Terminal-Bench 4.0, Mistral Large 4 improved by 13 percentage points to 41%"]

@@ -1,0 +1,370 @@
+# OOpS: operators from DeepSeek papers/configs/code, 2024 to Oct 2026 (companion to cn/deepseek.md)
+# Generated 2026-10-28. Per-layer, per-token, forward. 1 MAC = 2 FLOPs. Python-style formula strings.
+# verified: true  = the claim was read in the primary source (arXiv PDF, HF config.json / inference code, GitHub README).
+# [estimate]      = derived arithmetic, flagged inline.
+# Symbols follow ../02_op_catalog.yaml `notation`; the extra symbols are listed below.
+
+notation_extra:
+  c: "V4-style shared-KV head dim (512); KV entry serves as K and V"
+  d_cq: "query low-rank (q_lora_rank); shared by indexer queries in DSA/CSA"
+  m: "CSA/CSA2 sequence compression ratio (V4: 4; V4.1: 2 encoder, 1 decoder)"
+  m2: "HCA compression ratio (128)"
+  n_win: "SWA branch window (128 in V4/V4.1)"
+  g_o: "output-projection groups (o_groups)"
+  d_g: "per-group intermediate output dim (o_lora_rank, 1024)"
+  B_kv: "bytes per main-KV entry: V3.2 MLA FP8 656; V4 584; V4.1 FP8 528; V4.1 FP4 288"
+  B_I: "bytes per indexer-key entry: FP8 d_I + d_I/128*4 (V3.2 = 132); FP4 d_I/2 + d_I/32 (= 68) [estimate for FP4 scale layout]"
+  n_hc: "mHC residual streams (4)"
+  E: "routed experts"
+  k: "active routed experts"
+  s: "shared experts"
+  n_mod: "Engram modules"
+  N_max: "max N-gram order"
+  K_h: "Engram hash heads per order"
+  d_mem: "concatenated Engram memory dim per module = (N_max-1)*d_order"
+  M_tab: "rows per Engram hash table (prime)"
+  b_e: "bytes per Engram embedding element (FP8 = 1)"
+  V: vocab
+  r_mk: "DSpark Markov rank (256)"
+  L_draft: "drafter blocks"
+
+ops:
+  # ======================================================= attention: latent / sparse / compressed
+  - name: MLA
+    source_papers: ["arXiv:2405.04434", "arXiv:2412.19437", "HF deepseek-ai/DeepSeek-V3 config"]
+    family: attention.softmax.latent
+    params_formula: "(d*d_cq + d_cq*n_h*(d_n+d_r) if d_cq>0 else d*n_h*(d_n+d_r)) + d*(d_c+d_r) + d_c*n_h*(d_n+d_v) + n_h*d_v*d"
+    flops_per_token_formula: "2*params + 2*n_h*(d_c+d_r)*t + 2*n_h*d_c*t   (absorbed/MQA decode)"
+    state_bytes_per_token_formula: "(d_c+d_r)*b   (bf16: 1152; FlashMLA FP8 V3.2 format: 656 = 512 fp8 + 16 B scales + 64 bf16 rope)"
+    hyperparams: {d_c: 512, d_r: 64, d_n: 128, d_v: 128, d_cq: "1536 (V2/V3), none (V2-Lite)", n_h: "128 (V2/V3), 16 (V2-Lite)"}
+    max_scale_trained: {params: 671B, active_params: 37B, tokens: "14.8T (V3) + 0.84T ext (V3.1) + 0.94T (V3.2)"}
+    quality_evidence: "V2 App.D Table 9: MLA vs MHA. Small MoE 15.7B/2.4B @1.33T: BBH 39.0 vs 37.9, MMLU 50.0 vs 48.7, KV 15.6K vs 110.6K elem. Large 247B/21.5B @420B: BBH 50.7 vs 46.6, MMLU 59.0 vs 57.5, KV 34.6K vs 860.2K. Separate 7B-dense ablation: MHA > GQA8 > MQA (MMLU 45.2/41.2/37.9)."
+    speed_evidence: "V2 vs DS-67B: KV -93.3%, max gen throughput 5.76x. FlashMLA dense decode on H800: 3000 GB/s memory-bound, 660 TFLOPS compute-bound. KV/token: V3 70.3 KB vs Qwen2.5-72B 327.7 KB (2505.09343)."
+    trainability_notes: "Extra RMSNorm after compressed latents and scaling at width bottlenecks (V3). Decoupled RoPE key is required (RoPE is incompatible with absorption)."
+    oops_3090ti_notes: "[estimate] Absorbed decode intensity ~1.9*n_h FLOP/B (bf16) -> compute-bound for n_h > ~40 at fp32-acc. Superseded in V4 by shared-KV MQA (c=512, no up-projection)."
+    verified: true
+
+  - name: LightningIndexer
+    source_papers: ["arXiv:2512.02556", "HF DeepSeek-V3.2 inference/model.py", "arXiv:2606.19348"]
+    family: attention.sparse.selector
+    params_formula: "d_cq*H_I*d_I + d*d_I + d*H_I + 2*d_I   (q from shared q-latent; single shared key head with LayerNorm)"
+    flops_per_token_formula: "2*(d_cq*H_I*d_I + d*d_I + d*H_I) + 2*H_I*d_I*(t/m_cmp) + topk_select(t/m_cmp)   (m_cmp=1 for DSA)"
+    state_bytes_per_token_formula: "B_I/m_cmp   (V3.2 FP8: 132 B; V4 FP4 on compressed entries: ~68/4 [estimate])"
+    hyperparams: {H_I: "64 (V3.2/V4), 32 (V4.1)", d_I: 128, score: "sum_j w_tj * ReLU(q_tj . k_s)", rope: "partial 64 dims, non-interleaved", hadamard_rotation: true, dtype: "FP8 (V3.2), FP4 QK via QAT + BF16 scores (V4)"}
+    max_scale_trained: {params: 1.6T, active_params: 49B, tokens: 33T}
+    quality_evidence: "V4 BF16 index scores: 99.7% recall of selected KV entries vs FP32."
+    speed_evidence: "V4: BF16 index scores give a 2x faster top-k selector. DeepGEMM provides FP8/FP4 MQA-logits kernels (SM90/SM100)."
+    trainability_notes: "V3.2: dense warm-up (main model frozen, KL(sum-head attention dist || softmax(I)), LR 1e-3, 2.1B tokens), then sparse stage with KL restricted to the selected set; indexer input detached from the main graph (indexer gets gradient only from KL). V4: short indexer warm-up when sparsity is introduced at 64K."
+    oops_3090ti_notes: "[estimate] O(t) per token remains; at t=128K with H_I=64, d_I=128: ~2.1 GFLOP and 17 MB/layer at FP8 -> dominant over top-k attention. Reduce H_I, compress (m>1), or use the hierarchical candidate pool."
+    verified: true
+
+  - name: DSA
+    source_papers: ["arXiv:2512.02556", "HF deepseek-ai/DeepSeek-V3.2(-Exp) config + inference code", "FlashMLA README"]
+    family: attention.sparse
+    params_formula: "MLA.params + LightningIndexer.params"
+    flops_per_token_formula: "MLA.proj_flops + LightningIndexer.flops(m_cmp=1) + 2*n_h*(d_c+d_r)*min(t,topk) + 2*n_h*d_c*min(t,topk)"
+    state_bytes_per_token_formula: "656 + 132   (= 788 B/layer; 48 KB/token for 61 layers [estimate])"
+    hyperparams: {index_n_heads: 64, index_head_dim: 128, index_topk: 2048, base: "MLA in MQA mode"}
+    max_scale_trained: {params: 671B, active_params: 37B, tokens: "0.94T continued pretraining on a dense V3.1-Terminus checkpoint (NOT from scratch)"}
+    quality_evidence: "No substantial degradation vs V3.1-Terminus (short + long context); Chatbot Arena Elo matched; AA-LCR +4 (reasoning mode); Fiction.liveBench better."
+    speed_evidence: "Core attention O(L*k). FlashMLA sparse FP8 decode 410 TFLOPS (H800), prefill 640 TFLOPS. Short prefill uses a masked-MHA simulation."
+    trainability_notes: "CPT recipe: indexer warm-up 1000 steps x 16 x 128K (2.1B tok), then 15000 steps x 480 x 128K (943.7B tok) at LR 7.3e-6."
+    verified: true
+
+  - name: NSA
+    source_papers: ["arXiv:2502.11089"]
+    family: attention.sparse
+    params_formula: "GQA base with independent K/V per branch (3x KV proj) + compression MLP + gate(d*3*n_h)"
+    flops_per_token_formula: "proj + 4*n_h*d_h*((t-l)/d_s + n_sel*l_sel + w)"
+    state_bytes_per_token_formula: "3 branches' K/V (raw KV for selection/SWA + compressed every d_s tokens) ~ 2*n_kv*d_h*b*(2 + 1/d_s)  [estimate; independent KV per branch]"
+    hyperparams: {l_cmp: 32, stride: 16, l_sel: 64, n_sel: "16 (incl. 1 initial + 2 local)", w: 512, gqa_groups: 4, n_h: 64, d_qk: 192, d_v: 128}
+    max_scale_trained: {params: 27B, active_params: 3B, tokens: "270B (8K) + 32K YaRN CPT"}
+    quality_evidence: "Avg general 0.456 vs 0.443 (full attn); DROP +4.2, GSM8K +3.4; LongBench avg 0.469 vs 0.437; 64K NIAH perfect."
+    speed_evidence: "MEASURED on 8xA100 (Triton): 9.0x fwd, 6.0x bwd at 64K. Decode 11.6x at 64K is EXPECTED from memory-access volume (5632 vs 65536 tokens), not measured."
+    trainability_notes: "First MoE layer replaced with a dense SwiGLU 'to ensure training stability'. Never shipped in a DeepSeek production model (V3.2 uses DSA)."
+    oops_3090ti_notes: "Only DeepSeek sparse attention with an Ampere kernel demonstration -> lowest implementation risk on sm_86."
+    verified: true
+
+  - name: CSA
+    source_papers: ["arXiv:2606.19348", "HF deepseek-ai/DeepSeek-V4-Pro config.json + inference/model.py"]
+    family: attention.sparse.compressed
+    params_formula: "d*d_cq + d_cq*n_h*c + d*c + 4*d*c + 2*m*c + LightningIndexer(+4*d*d_I + 2*m*d_I compressor) + n_h*c*d_g + g_o*d_g*d + n_h"
+    flops_per_token_formula: "2*(d*d_cq + d_cq*n_h*c + 5*d*c + n_h*c*d_g + g_o*d_g*d) + LightningIndexer.flops(m_cmp=m) + 4*n_h*c*(min(topk, t/m) + n_win)"
+    state_bytes_per_token_formula: "B_kv/m + B_I/m   (V4: 584/4 + ~68/4 ~= 163 B) ; fixed state: n_win*B_kv + 2m pending tokens"
+    hyperparams: {m: 4, overlap: "each entry pools 2m tokens (two series a,b)", topk: "1024 (Pro) / 512 (Flash)", H_I: 64, d_I: 128, n_h: "128/64", c: 512, d_cq: "1536/1024", g_o: "16/8", d_g: 1024, n_win: 128, rope: "partial 64 dims, compress_rope_theta 160000 + YaRN x16 from 64K", kv_format: "FP8 nope (UE8M0 scale / 64) + BF16 rope = 584 B"}
+    max_scale_trained: {params: 1.6T, active_params: 49B, tokens: "33T (dense attention for first ~1T tokens, sparse from 64K seq-len stage)"}
+    quality_evidence: "No isolated ablation in V4. System-level: V4-Flash-Base (13B act) > V3.2-Base (37B act) on most benchmarks, LongBench-V2 44.7 vs 40.2; Pro MRCR-1M 83.5."
+    speed_evidence: "Hybrid CSA/HCA at 1M ctx: Pro 27% FLOPs and 10% KV of V3.2; Flash ~10%/~7%; KV ~2% of a BF16 GQA8 d_h=128 baseline."
+    trainability_notes: "RMSNorm on q (per head) and on KV entries -> no QK-Clip needed with Muon. Attention sink. Output inverse-RoPE. Dense warm-up then indexer warm-up then sparse."
+    oops_3090ti_notes: "[estimate] Attention intensity ~4*n_h*c/B_kv = 224 FLOP/B at n_h=64 -> compute-bound on 3090 Ti; choose n_h~8-16."
+    verified: true
+
+  - name: HCA
+    source_papers: ["arXiv:2606.19348", "HF DeepSeek-V4-Pro config + code"]
+    family: attention.compressed
+    params_formula: "d*d_cq + d_cq*n_h*c + d*c + 2*d*c + m2*c + n_h*c*d_g + g_o*d_g*d + n_h"
+    flops_per_token_formula: "2*(d*d_cq + d_cq*n_h*c + 3*d*c + n_h*c*d_g + g_o*d_g*d) + 4*n_h*c*(t/m2 + n_win)"
+    state_bytes_per_token_formula: "B_kv/m2   (584/128 = 4.6 B) ; fixed: n_win*B_kv"
+    hyperparams: {m2: 128, overlap: false, indexer: none, n_win: 128, layout: "Pro: layers 0-1 HCA then CSA/HCA alternate; Flash: layers 0-1 pure SWA then alternate; MTP layer pure SWA"}
+    max_scale_trained: {params: 1.6T, active_params: 49B, tokens: 33T}
+    quality_evidence: "Only as part of the hybrid (see CSA)."
+    speed_evidence: "Dense over t/128 entries + 128 window; tiny cache."
+    trainability_notes: "Same norms/sink/RoPE as CSA."
+    verified: true
+
+  - name: CSA2
+    source_papers: ["arXiv:2609.19969", "HF deepseek-ai/DeepSeek-V4.1-Flash config.json"]
+    family: attention.sparse.compressed.cross_layer
+    params_formula: "Full: d*d_cq + d_cq*n_h*c + d*c(SWA) + 2*d*c(compressor, no overlap) + c*d_I(indexer K from main KV) + d_cq*H_I*d_I + d*H_I + n_h*c*d_g + g_o*d_g*d ; Reindex: minus main-KV compressor and c*d_I ; Reuse: also minus indexer-Q terms"
+    flops_per_token_formula: "2*proj(mode) + [Full/Reindex] 2*H_I*d_I*candidates + 4*n_h*c*(topk + n_win)"
+    state_bytes_per_token_formula: "Full layers only: (B_kv + B_I)/m ; Reindex/Reuse: 0 (V4.1 total over 40 layers = 890 B/token)"
+    hyperparams: {modes: [Full, Reindex, Reuse], encoder: "layers 2-19, m=2, 3 groups of (Full + 5 Reuse)", decoder: "layers 20-39, m=1, 5 groups of 4: (Full|Reindex) + 3 Reuse", kv_source_layer_ids: [2, 8, 14, 20], index_source_layer_ids: [2, 8, 14, 20, 24, 28, 32, 36], H_I: 32, d_I: 128, topk: 512, n_h: 64, c: 512, d_cq: 1280, n_win: 128, main_kv: "FP4 E2M1 + E4M3 scale/16 = 288 B (QAT in post-training); SWA KV FP8 528 B"}
+    max_scale_trained: {params: "552B backbone (+196B Engram)", active_params: "16B decode / 8B prefill", tokens: "45T (sparse from scratch at 64K)"}
+    quality_evidence: "No isolated ablation. V4.1-Flash-Base vs V4-Flash-Base: MMLU-Pro 74.1 vs 68.3, HumanEval 79.4 vs 69.5, LongBench-V2 45.2 vs 44.7, at ~1/4 the global KV (data also changed)."
+    speed_evidence: "Global KV 890 B/token (~1/4 V4-Flash, 1/437 V1); decode FLOPs +25% from 4K to 1M; Reuse-mode layers run in 11 kernels at decode."
+    trainability_notes: "Cross-pipeline-stage sharing needs shadow indexers and payload extensions (infra). Compressor simplified (no overlap, no abs-pos bias) 'for training efficiency'."
+    oops_3090ti_notes: "[estimate] Strongest KV-per-byte design proven at scale; Reuse layers need no indexer; FP4 KV is storage-only (dequantize to fp16), so sm_86 is fine."
+    verified: true
+
+  - name: HierarchicalSparseIndexer
+    source_papers: ["arXiv:2609.19969", "HF V4.1-Flash config"]
+    family: attention.sparse.selector
+    params_formula: "0 extra"
+    flops_per_token_formula: "first Full layer: 2*H_I*d_I*t ; later Reindex layers: 2*H_I*d_I*min(t, n_blk*blk)"
+    state_bytes_per_token_formula: "0 extra"
+    hyperparams: {candidate_source_layer_id: 20, candidate_topk_blocks: 2048, candidate_block_size: 8, pool: 16384}
+    max_scale_trained: {params: 552B, active_params: 16B, tokens: "post-training only (train-aware)"}
+    quality_evidence: "Not separately quantified."
+    speed_evidence: "Per-query cost of deeper indexers is constant in context length."
+    trainability_notes: "Introduced in post-training with the identical candidate restriction at train and test."
+    verified: true
+
+  - name: CausalEncoderDecoder_CED
+    source_papers: ["arXiv:2609.19969"]
+    family: hybrid.cross_layer_kv
+    params_formula: "per decoder layer: d*(c + c) for W_KV, W_Z projected from H_{L/2} (replaces own compressor input)"
+    flops_per_token_formula: "decode: unchanged (all L layers) ; prefill: ~L/2 layers + decoder replay of n_win tokens"
+    state_bytes_per_token_formula: "decoder global KV derived from encoder output (counted in CSA2)"
+    hyperparams: {L_enc: 20, L_dec: 20, decoder_swa: layer-local}
+    max_scale_trained: {params: 552B, active_params: "8B prefill / 16B decode", tokens: 45T}
+    quality_evidence: "'Reduces nearly half of the prefill computation while maintaining performance comparable to the baseline' (no table)."
+    speed_evidence: "Prefill O(N*L) -> O(N*L/2 + n_win*L/2)."
+    trainability_notes: "Decoder SWA Bounded Replay is simulated during post-training."
+    oops_3090ti_notes: "[estimate] Helps prefill/TTFT only; batch-1 decode bandwidth unchanged."
+    verified: true
+
+  - name: SharedKV_MQA_c512
+    source_papers: ["arXiv:2606.19348", "HF V4 inference/model.py"]
+    family: attention.softmax.core
+    params_formula: "d*d_cq + d_cq*n_h*c + d*c"
+    flops_per_token_formula: "2*params + 4*n_h*c*n_entries"
+    state_bytes_per_token_formula: "B_kv per stored entry"
+    hyperparams: {n_kv: 1, c: 512, q_norm: "parameter-free RMS per head", kv_norm: RMSNorm, rope: "last 64 dims of q,kv; output de-rotated by RoPE(-i)", sink: "learned per-head logit"}
+    max_scale_trained: {params: 1.6T, active_params: 49B, tokens: 33T}
+    quality_evidence: "Inside V4/V4.1 only."
+    speed_evidence: "One KV head: each entry is read once for all heads."
+    trainability_notes: "QK RMSNorm replaces QK-Clip for Muon."
+    oops_3090ti_notes: "[estimate] Intensity 4*n_h*c/B_kv ~ 3.5*n_h FLOP/B (FP8 entry) -> n_h <= ~20 to stay bandwidth-bound at fp32 accumulation."
+    verified: true
+
+  - name: GroupedLowRankOutProj
+    source_papers: ["arXiv:2606.19348", "V4/V4.1 configs (o_groups, o_lora_rank)"]
+    family: attention.projection
+    params_formula: "n_h*c*d_g + g_o*d_g*d"
+    flops_per_token_formula: "2*(n_h*c*d_g + g_o*d_g*d)"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {g_o: "16 (Pro) / 8 (Flash, V4.1)", d_g: 1024}
+    max_scale_trained: {params: 1.6T, active_params: 49B, tokens: 33T}
+    quality_evidence: "No ablation; motivated by the cost of n_h*c x d."
+    speed_evidence: "Pro: dense O-proj 65536x7168 = 470M params -> grouped 67M + 117M = 184M [estimate]."
+    trainability_notes: "none reported"
+    verified: true
+
+  - name: SWABranch_BoundedReplay
+    source_papers: ["arXiv:2606.19348", "arXiv:2609.19969"]
+    family: attention.local
+    params_formula: "shares wkv (d*c)"
+    flops_per_token_formula: "4*n_h*c*n_win"
+    state_bytes_per_token_formula: "0 growth; fixed n_win*B_kv per layer (FP8; 'sensitive to quantization')"
+    hyperparams: {n_win: 128, rope_theta: 10000}
+    max_scale_trained: {params: 1.6T, active_params: 49B, tokens: 33T}
+    quality_evidence: "V4.1 SWA Bounded Replay (recompute only n_win tokens instead of L*n_win on cache miss): 'negligible' degradation."
+    speed_evidence: "Persistent KV 1/8 of V4."
+    trainability_notes: "Replay simulated in post-training."
+    verified: true
+
+  # ======================================================= FFN / MoE
+  - name: DeepSeekMoE
+    source_papers: ["arXiv:2401.06066", "arXiv:2405.04434", "arXiv:2412.19437", "arXiv:2606.19348", "arXiv:2609.19969"]
+    family: ffn.moe
+    params_formula: "(E + s)*3*d*f_e + d*E + E"
+    flops_per_token_formula: "6*d*(k + s)*f_e + 2*d*E"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {V2: "160+2, top6, f_e 1536", V3: "256+1, top8, f_e 2048, first 3 dense", V4_Flash: "256+1, top6, f_e 2048, all MoE", V4_Pro: "384+1, top6, f_e 3072", V4_1: "384+1, top6, f_e 2304", small_refs: "16B: 64+2 top6 f_e 1408; NSA/Engram 27B: 72+2 top6"}
+    max_scale_trained: {params: 1.6T, active_params: 49B, tokens: 33T}
+    quality_evidence: "DeepSeekMoE 2B ~ GShard 2.9B; 16B ~ LLaMA2-7B at ~40% compute; 145B ~ DS-67B at 28.5% compute."
+    speed_evidence: "V2: -42.5% training cost vs DS-67B. Batch 1: bytes ~ (k+s)*3*d*f_e*b_w per layer."
+    trainability_notes: "Shared expert always on; routed_scaling_factor (2.5 V3/V4-Pro, 1.5 Flash/V4.1); top-k weights normalised for sigmoid/sqrtsoftplus."
+    verified: true
+
+  - name: RouterScoreFn
+    source_papers: ["arXiv:2412.19437", "arXiv:2606.19348", "V4 Gate code"]
+    family: ffn.moe.router
+    params_formula: "d*E + E(bias)"
+    flops_per_token_formula: "2*d*E"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {options: ["softmax (V2)", "sigmoid (V3/V3.x)", "sqrt(softplus(x)) (V4, V4.1)"], norm_topk: true}
+    max_scale_trained: {params: 1.6T, active_params: 49B, tokens: 33T}
+    quality_evidence: "No ablation published for sqrtsoftplus vs sigmoid."
+    speed_evidence: "negligible"
+    trainability_notes: "Router computed in FP32 in the reference code."
+    verified: true
+
+  - name: AuxLossFreeBias
+    source_papers: ["arXiv:2408.15664", "arXiv:2412.19437", "arXiv:2606.19348", "arXiv:2609.19969"]
+    family: ffn.moe.balancing
+    params_formula: "E (non-gradient bias)"
+    flops_per_token_formula: "E"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {u: 0.001, seq_aux_alpha: 0.0001, freeze_last: "u=0 for final 500B tokens (V3)", multimodal: "separate bias per modality (V4.1)"}
+    max_scale_trained: {params: 1.6T, active_params: 49B, tokens: "33T (V4-Pro); 45T (V4.1)"}
+    quality_evidence: "1B/3B: PPL 9.56->9.50, 7.97->7.92; MaxVio 0.72->0.04. V3 Table 5 (228.7B @578B): BPB 0.656->0.652, HumanEval 40.2->46.3, GSM8K 70.7->74.5, MMLU 68.3->67.2. Batch-wise aux loss matches it (1B 2.253 = 2.253 vs seq-aux 2.258)."
+    speed_evidence: "Better global balance -> fewer stragglers in EP; irrelevant at batch 1."
+    trainability_notes: "Bias only affects selection, not gate weights."
+    verified: true
+
+  - name: HashRoutedMoE
+    source_papers: ["arXiv:2606.19348", "V4 Gate code (tid2eid)", "V4 configs num_hash_layers=3"]
+    family: ffn.moe.router
+    params_formula: "DeepSeekMoE params + V*k int32 table (non-trainable)"
+    flops_per_token_formula: "same as DeepSeekMoE (router logits still used for weights)"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {num_hash_layers: 3, mapping: "token_id -> k experts (fixed)"}
+    max_scale_trained: {params: 1.6T, active_params: 49B, tokens: 33T}
+    quality_evidence: "No ablation; replaces V3's first-3 dense FFN layers."
+    speed_evidence: "[estimate] Expert IDs known from token IDs -> experts prefetchable from host memory."
+    trainability_notes: "Removes routing feedback in the bottom layers (where V3 used dense for stability)."
+    verified: true
+
+  - name: SwiGLUClamp
+    source_papers: ["arXiv:2606.19348", "V4/V4.1 configs swiglu_limit=10"]
+    family: ffn.activation.modifier
+    params_formula: "0"
+    flops_per_token_formula: "~3*f elementwise"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {up_clamp: "[-10, 10]", gate_max: 10}
+    max_scale_trained: {params: 1.6T, active_params: 49B, tokens: "33T; V4.1 45T"}
+    quality_evidence: "'Effectively eliminates outliers ... without compromising performance' (no numbers)."
+    speed_evidence: "free"
+    trainability_notes: "Paired with Anticipatory Routing (route with theta_{t-dt}, triggered on loss spikes; ~20% overhead while active)."
+    verified: true
+
+  # ======================================================= residual / memory
+  - name: mHC
+    source_papers: ["arXiv:2512.24880", "arXiv:2606.19348", "V4 Block code"]
+    family: residual
+    params_formula: "per sublayer: n_hc*d*(n_hc**2 + 2*n_hc) + (n_hc**2 + 2*n_hc) + 3   (=96*d + 27 at n_hc=4; x2 per block)"
+    flops_per_token_formula: "per sublayer: 2*n_hc*d*(n_hc**2+2*n_hc) + 2*n_hc*d + 2*n_hc*n_hc*d + 2*n_hc*d + sinkhorn(20*2*n_hc**2)"
+    state_bytes_per_token_formula: "0 (cache); activation traffic per sublayer ~(4*n_hc+4)*d elements (V4 multi-kernel)"
+    hyperparams: {n_hc: 4, sinkhorn_iters: 20, A: "sigmoid", C: "2*sigmoid", B: "doubly stochastic", eps: 1e-6}
+    max_scale_trained: {params: "1.6T (V4-Pro); 552B (V4.1)", active_params: "49B; 16B", tokens: "33T; 45T"}
+    quality_evidence: "27B MoE (4.14B act, 262B tok): BBH 43.8 -> 48.9 (HC) -> 51.0 (mHC); DROP 47.0/51.6/53.9; GSM8K 46.7/53.2/53.8; MMLU 59.0/63.0/63.4; final loss -0.021. Gains persist across 3B/9B/27B. Unconstrained HC composite gain peaks ~3000 at 27B."
+    speed_evidence: "6.7% training wall-time overhead at n=4 after fused kernels + recompute + DualPipe changes."
+    trainability_notes: "Gates alpha initialised small; static + dynamic coefficients; AdamW for mHC biases/gates."
+    oops_3090ti_notes: "[estimate] At batch 1 the extra residual traffic is ~(4n+4)d*2 B per sublayer = ~80 KB at d=2048: tiny vs weights. Costs n_hc x activation memory in training."
+    verified: true
+
+  - name: SinglePassMHC
+    source_papers: ["arXiv:2609.19969"]
+    family: residual
+    params_formula: "same as mHC"
+    flops_per_token_formula: "same as mHC"
+    state_bytes_per_token_formula: "activation traffic (2*n_hc+2)*d (Mega-mHC) vs (4*n_hc+4)*d"
+    hyperparams: {shift: "input mix uses A_{l-1}"}
+    max_scale_trained: {params: 552B, active_params: 16B, tokens: 45T}
+    quality_evidence: "'Negligible performance degradation' (no table)."
+    speed_evidence: "Halves mHC activation memory traffic at deployment (one fused kernel incl. pre-norm + FP8 cast)."
+    trainability_notes: "Pretraining keeps the multi-kernel implementation."
+    verified: true
+
+  - name: Engram
+    source_papers: ["arXiv:2601.07372", "github.com/deepseek-ai/Engram", "arXiv:2609.19969", "V4.1 config engram_*"]
+    family: memory.conditional_lookup
+    params_formula: "n_mod*(tables: sum_{n=2..N_max} K_h*M_tab*(d_order/K_h)) + n_mod*((n_hc+1)*d_mem*d) + conv(4*d, dropped in V4.1)"
+    flops_per_token_formula: "n_mod*(2*(n_hc+1)*d_mem*d + hashing ~ (N_max-1)*K_h ops + gating ~4*n_hc*d)"
+    state_bytes_per_token_formula: "0 (no cache); host->GPU read per token = n_mod*d_mem*b_e (V4.1: 2*6144*1 ~= 12 KB)"
+    hyperparams: {paper_27B: "layers 2,15; N_max 3; 8 heads; dim 1280; 5.7B params", v4_1: "layers 1,14; N {2,3,4}; 8 heads; 2048/order; ~16M-row prime tables per head; FP8 tables; 196B total; no conv", tokenizer_compression: "NFKC+lowercase, -23% vocab", gate: "sigmoid(RMSNorm(h).RMSNorm(W_K e)/sqrt(d))"}
+    max_scale_trained: {params: "196B Engram + 552B backbone", active_params: 16B, tokens: 45T}
+    quality_evidence: "Iso-param/iso-FLOP vs MoE-27B (3.8B act, 262B tok): MMLU 57.4->60.4, BBH 50.9->55.9, ARC-C 70.1->73.8, HumanEval 37.8->40.8, MATH 28.3->30.7, MQ-NIAH 84.2->97.0. U-shaped allocation: ~20-25% of the sparse budget to Engram is optimal. 3B MoE ablation: val loss 1.808 -> 1.768 (+1.6B Engram)."
+    speed_evidence: "100B table fully in host DRAM with PCIe prefetch: -2.8% throughput (8B dense, H800), -1.9% (4B)."
+    trainability_notes: "Adam LR x5, no wd on tables (paper); V4.1 uses momentum + Sinkhorn-balanced updates (K=11, gamma=0.18). Conv init zero."
+    oops_3090ti_notes: "[estimate] Top candidate: parameters in host RAM, ~12 KB/token PCIe traffic at batch 1; place at layer 1-2 to hide prefetch behind layer 0."
+    verified: true
+
+  # ======================================================= heads / speculative
+  - name: MTP
+    source_papers: ["arXiv:2412.19437", "arXiv:2606.19348", "configs num_nextn_predict_layers=1"]
+    family: speculative.aux_objective
+    params_formula: "2*d*d (concat proj) + 2*d (norms) + one transformer block (V4: SWA-only attention + MoE); shares embedding and LM head"
+    flops_per_token_formula: "train: + block + 2*d*V ; draft: block_flops + 2*d*V per drafted token"
+    state_bytes_per_token_formula: "MTP block KV (V4: SWA only -> fixed n_win*B_kv)"
+    hyperparams: {depth: 1, loss_weight: "0.3 -> 0.1 at LR decay"}
+    max_scale_trained: {params: 1.6T, active_params: 49B, tokens: 33T}
+    quality_evidence: "V3 Table 4: small 15.7B/2.4B @1.33T: HumanEval 20.7->26.8, GSM8K 25.4->31.4, MMLU 50.0->53.3; large 228.7B/20.9B @540B: HumanEval 44.5->53.7, GSM8K 72.3->74.0, MMLU 67.5->66.6."
+    speed_evidence: "2nd-token acceptance 85-90% -> 1.8x TPS (V3)."
+    trainability_notes: "Dropped from V4.1 pretraining in favour of a post-hoc DSpark drafter."
+    verified: true
+
+  - name: DSpark
+    source_papers: ["arXiv:2607.05147", "github.com/deepseek-ai/DeepSpec", "HF dspark_* configs", "arXiv:2609.19969"]
+    family: speculative.drafter
+    params_formula: "L_draft*block_params + d*m_layers*d (context fusion) + 2*V*r_mk (Markov low-rank) + confidence head"
+    flops_per_token_formula: "per round: L_draft*block_flops*block_size + 2*d*V*block_size ; target verify s_q = chosen length"
+    state_bytes_per_token_formula: "drafter KV (V4.1: SWA 128 -> fixed)"
+    hyperparams: {block_size: "7 (Qwen3/Gemma drafters), 5 (V4/V4.1)", L_draft: "5 (Qwen3-8B drafter), 3 (V4.1)", markov_rank: 256, target_layers: "e.g. [1,9,17,25,33] for Qwen3-8B", v4_1_drafter_moe: "128 experts top-3"}
+    max_scale_trained: {params: "drafter for 552B / 1.6T targets", active_params: "-", tokens: "post-pretraining, target frozen"}
+    quality_evidence: "Lossless (spec decoding). tau (block 7) Qwen3-4B: GSM8K 6.11 vs Eagle3 5.14 / DFlash 5.40; chat ~3.3-3.6. Macro +27-31% vs Eagle3, +16-18% vs DFlash (4B/8B/14B)."
+    speed_evidence: "Production V4: +60-85% per-user tokens/s vs MTP-1 at matched throughput."
+    trainability_notes: "Trained after pretraining with backbone frozen; co-trained in post-training without gradient into the backbone."
+    oops_3090ti_notes: "Released drafters for 4B/8B/14B targets -> directly testable on 24 GB."
+    verified: true
+
+  # ======================================================= precision formats (storage/training)
+  - name: KVQuantFormats
+    source_papers: ["FlashMLA README (current + commit ba89a34)", "arXiv:2606.19348", "arXiv:2609.19969"]
+    family: quantization.kv
+    params_formula: "0"
+    flops_per_token_formula: "dequant ~c per entry read"
+    state_bytes_per_token_formula: "V3.2 656 | V4 584 (448 fp8 + 128 bf16 rope + 8 scale) | V4.1 FP8 528 (512 fp8 + 16 ue8m0/32) | V4.1 FP4 288 (256 e2m1 + 32 e4m3/16) per entry"
+    hyperparams: {fp4_main_kv: "E2M1 + E4M3 per 16, no global scale, quantised after RoPE, QAT in post-training", swa_kv: "FP8 (FP4 too lossy)"}
+    max_scale_trained: {params: 552B, active_params: 16B, tokens: "QAT in post-training"}
+    quality_evidence: "V4.1: FP4 global KV 'only marginal performance degradation'; omitting the global scale has 'no measurable decrease'."
+    speed_evidence: "Halves KV vs FP8 in HBM and SSD."
+    trainability_notes: "Dequantize-before-attention design is hardware-agnostic (no FP4 MMA needed)."
+    verified: true
+
+  - name: FP8BlockwiseTraining
+    source_papers: ["arXiv:2412.19437", "HF V3.1 card (UE8M0)", "DeepGEMM README"]
+    family: precision.training
+    params_formula: "0"
+    flops_per_token_formula: "GEMMs in FP8 (2x BF16 rate on Hopper)"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {format: E4M3, act_tile: "1x128", weight_tile: "128x128 (V4.1 ckpt: 32x32)", fp32_promotion_interval: 128, scales: "power-of-2 / UE8M0 from V3.1"}
+    max_scale_trained: {params: 1.6T, active_params: 49B, tokens: 33T}
+    quality_evidence: "Relative loss error < 0.25% vs BF16 (V2-Lite/V2 scale, ~1T tok)."
+    speed_evidence: "DeepGEMM up to 1550 TFLOPS (H800)."
+    trainability_notes: "Not applicable on 3090 Ti (no FP8 MMA); keep for portability of checkpoints."
+    verified: true
+
+  - name: MuonHybridNS
+    source_papers: ["arXiv:2606.19348", "arXiv:2609.19969"]
+    family: optimizer
+    params_formula: "0 (one momentum buffer)"
+    flops_per_token_formula: "n/a (per step: 10 NS iterations per matrix)"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {ns_steps: "8 x (3.4445,-4.7750,2.0315) + 2 x (2,-1.5,0.5)", momentum: 0.95, nesterov: true, wd: 0.1, update_rms: 0.18, adamw_for: "embeddings, head, RMSNorm, mHC biases/gates", headwise: "V4.1: per-head Muon for Q/K (better than vanilla)", embeddings_v4_1: "Sinkhorn-balanced momentum updates (K=11, tau=1e-3)"}
+    max_scale_trained: {params: 1.6T, active_params: 49B, tokens: "33T; 45T"}
+    quality_evidence: "'Faster convergence and improved training stability' (no table)."
+    speed_evidence: "-"
+    trainability_notes: "With QK RMSNorm, no QK-Clip needed."
+    verified: true

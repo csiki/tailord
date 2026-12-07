@@ -1,0 +1,39 @@
+# Pretraining / post-training corpora. Size and license are filled by scripts/fill_datasets.py from the HF API and
+# datasets-server; token counts come from papers (build/paper_facts, curated/families) where stated.
+datasets:
+- {id: the_pile, hf: EleutherAI/pile, kind: pretrain, paper: "2101.00027", notes: "825 GiB, 22 subsets"}
+- {id: pile_dedup, hf: EleutherAI/the_pile_deduplicated, kind: pretrain, paper: "2304.01373"}
+- {id: c4, hf: allenai/c4, kind: pretrain, paper: "1910.10683"}
+- {id: refinedweb, hf: tiiuae/falcon-refinedweb, kind: pretrain, paper: "2306.01116"}
+- {id: redpajama_v1, hf: togethercomputer/RedPajama-Data-1T, kind: pretrain, paper: "2411.12372"}
+- {id: redpajama_v2, hf: togethercomputer/RedPajama-Data-V2, kind: pretrain, paper: "2411.12372"}
+- {id: slimpajama, hf: cerebras/SlimPajama-627B, kind: pretrain}
+- {id: dolma, hf: allenai/dolma, kind: pretrain, paper: "2402.00159"}
+- {id: olmo_mix_1124, hf: allenai/olmo-mix-1124, kind: pretrain, paper: "2501.00656"}
+- {id: dolmino_mix_1124, hf: allenai/dolmino-mix-1124, kind: midtrain, paper: "2501.00656"}
+- {id: fineweb, hf: HuggingFaceFW/fineweb, kind: pretrain, paper: "2406.17557"}
+- {id: fineweb_edu, hf: HuggingFaceFW/fineweb-edu, kind: pretrain, paper: "2406.17557"}
+- {id: fineweb2, hf: HuggingFaceFW/fineweb-2, kind: pretrain}
+- {id: dclm_baseline, hf: mlfoundations/dclm-baseline-1.0, kind: pretrain, paper: "2406.11794"}
+- {id: nemotron_cc, hf: nvidia/Nemotron-CC-v2, kind: pretrain, paper: "2412.02595"}
+- {id: smollm_corpus, hf: HuggingFaceTB/smollm-corpus, kind: pretrain}
+- {id: finemath, hf: HuggingFaceTB/finemath, kind: pretrain, paper: "2502.02737"}
+- {id: stack_v1, hf: bigcode/the-stack-dedup, kind: pretrain, paper: "2211.15533"}
+- {id: stack_v2, hf: bigcode/the-stack-v2, kind: pretrain, paper: "2402.19173"}
+- {id: starcoderdata, hf: bigcode/starcoderdata, kind: pretrain}
+- {id: proof_pile_2, hf: EleutherAI/proof-pile-2, kind: pretrain, paper: "2310.10631"}
+- {id: open_web_math, hf: open-web-math/open-web-math, kind: pretrain, paper: "2310.06786"}
+- {id: cosmopedia, hf: HuggingFaceTB/cosmopedia, kind: pretrain_synthetic}
+- {id: matrix, hf: m-a-p/Matrix, kind: pretrain, paper: "2405.19327"}
+- {id: zyda2, hf: Zyphra/Zyda-2, kind: pretrain}
+- {id: txt360, hf: LLM360/TxT360, kind: pretrain}
+- {id: tulu3_sft, hf: allenai/tulu-3-sft-mixture, kind: sft, paper: "2411.15124"}
+- {id: tulu3_pref, hf: allenai/llama-3.1-tulu-3-8b-preference-mixture, kind: preference, paper: "2411.15124"}
+- {id: ultrachat_200k, hf: HuggingFaceH4/ultrachat_200k, kind: sft, paper: "2305.14233"}
+- {id: ultrafeedback, hf: openbmb/UltraFeedback, kind: preference, paper: "2310.01377"}
+- {id: openhermes_2_5, hf: teknium/OpenHermes-2.5, kind: sft}
+- {id: smoltalk, hf: HuggingFaceTB/smoltalk, kind: sft, paper: "2502.02737"}
+- {id: openthoughts, hf: open-thoughts/OpenThoughts-114k, kind: sft_reasoning}
+- {id: numina_math, hf: AI-MO/NuminaMath-CoT, kind: sft}
+- {id: hh_rlhf, hf: Anthropic/hh-rlhf, kind: preference, paper: "2204.05862"}
+- {id: lmsys_chat_1m, hf: lmsys/lmsys-chat-1m, kind: chat_logs}

@@ -1,0 +1,311 @@
+# OOpS operator extract: Qwen (Alibaba), Ant Group (inclusionAI), ByteDance Seed. Compiled 2026-10-28.
+# Companion to qwen_ant_bytedance.md. Symbols follow ../02_op_catalog.yaml `notation`, plus:
+#   n_r: residual branches (GR/HC expansion), r_gr: GR bottleneck rank, P: ParScale streams,
+#   r_c: QSA key-compression ratio, K_tok: QSA token budget, H_I/d_I: indexer heads/dim,
+#   n_g: n-gram hash heads, d_g: n-gram row dim, M_g: rows per hash head, d_ple: n-gram embed dim (= n_g*d_g)
+# Formulas: per layer, per token, forward; 1 MAC = 2 FLOPs; b = cache bytes/elt, b_s = state bytes/elt.
+# verified: Y = checked against the primary source this pass (arXiv/HF config/tech-report PDF/reference code);
+#           P = partially (abs only, or config only); N = secondary only.
+# new_vs_catalog: true if the op is not in ../02_op_catalog.yaml (or materially different from the entry there).
+
+ops:
+  # ======================================================================= token mixers
+  - name: GatedDeltaNet_Qwen
+    new_vs_catalog: false   # refines catalog GatedDeltaNet with Qwen's exact parameterisation
+    source_papers: ["arXiv:2412.06464", "Qwen3.8-Flash-Next tech report (Aug 2026) §2.1.1", "HF Qwen3-Next/3.5/3.6/3.8 configs"]
+    family: linear_attention.delta
+    params_formula: "d*(2*n_k*d_k + 2*n_v*d_v_lin + 2*n_v) + K*(2*n_k*d_k + n_v*d_v_lin) + n_v*d_v_lin*d + d_v_lin + 2*n_v"
+    flops_per_token_formula: "2*(d*(2*n_k*d_k + 2*n_v*d_v_lin + 2*n_v) + n_v*d_v_lin*d) + 2*K*(2*n_k*d_k + n_v*d_v_lin) + 6*n_v*d_k*d_v_lin"
+    state_bytes_per_token_formula: "0"
+    fixed_state_bytes_formula: "n_v*d_k*d_v_lin*b_s + (K-1)*(2*n_k*d_k + n_v*d_v_lin)*b   # b_s=4 (config mamba_ssm_dtype=float32)"
+    hyperparams: {n_k: 16, d_k: 128, d_v_lin: 128, n_v: [16, 32, 48, 64, 128], K: 4, output_gate: "sigmoid (Flash-Next) | swish (3.8-27B/2.4T)", out_norm: zero-centered RMSNorm, qk: "L2Norm(SiLU(conv(W x)))", alpha: "exp(-exp(A)*softplus(W_a x + b_a))"}
+    max_scale_trained: {params: 2.4e12, active_params: 9.5e10, tokens: null, note: "Qwen3.8-2.4T-A95B (tokens undisclosed); Qwen3-Next 80B-A3B on 15T"}
+    quality_evidence: "Qwen3.8 Tab.1, 25B-A3B 480B tok: 3:1 GDN hybrid avg 53.81 vs full-attn 49.87 vs SWA128-hybrid 51.15 (9 benchmarks). Sigmoid output gate > SiLU 'consistently'."
+    speed_evidence: "FlashQLA (TileLang) 2-3x fwd, ~2x bwd vs FLA Triton. Qwen3-Next >10x throughput vs Qwen3-32B at >32K ctx."
+    trainability_notes: "Muon on in/out projections split per head; decay/beta vectors and z gate on AdamW. fp32 state."
+    batch1_3090ti: "State 1 MiB (n_v=16) to 3 MiB (n_v=48) per layer fp32, read+write per token; AI ~0.75 FLOP/B -> pure bandwidth. Qwen3.5-9B: 48 MiB total state."
+    verified: Y
+
+  - name: GatedAttention_Qwen35
+    new_vs_catalog: false   # composite: GQA + catalog GatedAttentionOutputGate + QKNorm + partial RoPE
+    source_papers: ["arXiv:2505.06708", "HF Qwen3.5/3.6/3.8 configs (attn_output_gate=true)"]
+    family: attention.softmax
+    params_formula: "d*n_h*d_h*2 + 2*d*n_kv*d_h + n_h*d_h*d + 2*d_h   # q and gate projected jointly (2*n_h*d_h)"
+    flops_per_token_formula: "2*(2*d*n_h*d_h + 2*d*n_kv*d_h + n_h*d_h*d) + 4*n_h*d_h*t + n_h*d_h"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b"
+    hyperparams: {d_h: 256, n_kv: [2, 4], n_h: [8, 16, 24, 32, 64], rope: "partial 64/256 dims, theta 1e7, interleaved mRoPE [11,11,10]", qk_norm: zero-centered RMSNorm, gate: "elementwise sigmoid on SDPA output", ratio: "1 of every 4 layers"}
+    max_scale_trained: {params: 2.4e12, active_params: 9.5e10, tokens: null}
+    quality_evidence: "Gate: 15A2B 400B tok PPL 6.026->5.761, MMLU 58.79->60.82; 1.7B 3.5T tok MMLU 59.10->59.61, HumanEval 34.15->37.80; first-token attn 0.467->0.048; RULER+YaRN@128k 31.65->58.82. NoPE variant -> endless generation after post-training (Qwen3.8 report)."
+    speed_evidence: "Gate <2% wall-time. KV/token at n_kv=2: 2 KB/layer bf16; Qwen3.5-9B 32 KB/token total vs Qwen3-8B 144 KB/token."
+    trainability_notes: "Gate allows ~2x LR (48L 1T tok: baseline diverges at 8e-3, gated converges). Headwise gate (+n_h*d params) captures most of the gain."
+    verified: Y
+
+  - name: QSA_QwenSparseAttention
+    new_vs_catalog: true    # catalog has DSA/NSA/MoBA; QSA = DSA-style indexer over mean-pooled micro-blocks
+    source_papers: ["Qwen3.8-Flash-Next tech report §2.1.2 (Aug 2026)", "transformers qwen4_exp Qwen4ExpTextQSAIndexer"]
+    family: attention.sparse.indexer
+    params_formula: "GatedAttention_Qwen35 params + d*(H_I + 1)*d_I + 2*d_I"
+    flops_per_token_formula: "core: 2*(2*d*n_h*d_h + 2*d*n_kv*d_h + n_h*d_h*d) + 4*n_h*d_h*min(t, K_tok + r_c) ; indexer: 2*d*(H_I+1)*d_I + 2*H_I*d_I*t/r_c + topk(t/r_c)"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b + d_I*b_I   # full KV kept + 1 indexer key/token (pool at read time, or cache d_I/r_c pooled)"
+    hyperparams: {r_c: 4, K_tok: 2048, block_topk: 512, H_I: 4, n_kv_indexer: 1, d_I: 128, indexer_rope: "64/128 dims, applied after avg-pool at block start position", score: "sum_h ReLU(q_h . kbar_b)", tail: "incomplete final block always attended"}
+    max_scale_trained: {params: 1.25e11, active_params: 6.0e9, tokens: 2.0e11, note: "QSA phase only: 2B indexer warm-up (dense KL distill, max-pooled teacher) + ~200B tok joint sparse training @256K"}
+    quality_evidence: "Flash-Next: short-ctx avg 75.9->76.8; RULER 512K-1M 90.08->93.00; MRCR@1M 20.71->26.44; LM loss gap ~1e-4; MTP accept 4.06->4.07. r=4 matches full attn at 0.25x indexer latency; IndexShare (cross-layer) below baseline at 0.5x (35B-A3B ablation)."
+    speed_evidence: "Kernel vs FlashInfer paged GQA @1M ctx: 7.6x prefill, 4.9x decode (bs4, 3 MTP steps). Speedup only from >=64K."
+    trainability_notes: "Introduced at CPT, not from scratch. Dense->sparse two-stage. MTP reuses top-k indices across draft steps."
+    batch1_3090ti: "Irrelevant below ~64K ctx (core attn already cheap); adds 128 B-256 B/token indexer cache per attention layer."
+    verified: Y
+
+  - name: LightningLinearAttention_PowerLawDecay
+    new_vs_catalog: false   # variant of catalog LightningAttention
+    source_papers: ["arXiv:2510.19338 (Ring-linear-2.0)", "arXiv:2606.15079 (Ling 2.6)"]
+    family: linear_attention.decay
+    params_formula: "4*d*n_h*d_h + 2*d_h   # q,k,v,o + output gate (d*n_h*d_h) ; grouped RMSNorm"
+    flops_per_token_formula: "2*5*d*n_h*d_h + 4*n_h*d_h*d_h"
+    state_bytes_per_token_formula: "0"
+    fixed_state_bytes_formula: "n_h*d_h*d_h*b_s"
+    hyperparams: {decay: "fixed per-head lambda_h, power-law schedule over heads", gate: sigmoid output gate, norm: grouped RMSNorm, qk_norm: true, rope: "half dims", hybrid_ratio: "4:1 (mini) / 7:1 (flash, Ling 2.5/2.6 with MLA)"}
+    max_scale_trained: {params: 1.0e12, active_params: 6.3e10, tokens: 2.9e13, note: "Ling-2.5-1T (converted from Ling-2.0 base; 9T CPT)"}
+    quality_evidence: "Power-law decay -0.04 loss vs linear schedule; RoPE in linear layers -0.004 loss. Hybrid group 8 best, 16 degrades (Ling 2.6)."
+    speed_evidence: ">2x decode vs Ring-2.0 at 64K output (SGLang bs64); Ling-2.6-flash 2.4x Qwen3.5-122B-A10B decode (4xH20, bs32, 64K)."
+    trainability_notes: "Converted from GQA checkpoints (GQA->MHA), 0.6-1T CPT tokens. Ant later replaced Lightning with KDA (Ling-3.1) -> delta rule preferred."
+    verified: Y
+
+  # ======================================================================= residual / norm
+  - name: GatedResidual_GR
+    new_vs_catalog: true    # catalog HyperConnections_mHC is different (H_res mixing, scalar read)
+    source_papers: ["Qwen3.8-Flash-Next tech report §2.2", "transformers qwen4_exp Qwen4ExpTextGatedResidual"]
+    family: residual.widened
+    params_formula: "2*(2*n_r*d*r_gr + n_r*n_r*d + n_r*d)   # per layer (attn GR + mlp GR): W_d, W_u, W_w, group-norm gains"
+    flops_per_token_formula: "2*(2*(2*n_r*d*r_gr) + 2*n_r*n_r*d + ~8*n_r*d)"
+    state_bytes_per_token_formula: "0   # activation n_r*d per token (fp8 storage OK); not cached"
+    hyperparams: {n_r: 4, r_gr: "d/8", read: "x = mean_i( sigmoid(W_u SiLU(W_d vec(Rn)/n_r))_i * Rn_i ), Rn = per-branch RMSNorm", write: "R_i += 2*sigmoid(W_w vec(Rn)/n_r)_i * F(x)", H_res: none, replaces: pre-norm and final norm}
+    max_scale_trained: {params: 1.25e11, active_params: 6.0e9, tokens: null, note: "Qwen3.8-Flash-Next production (~1/3 of Qwen3.7-Plus tokens)"}
+    quality_evidence: "25B-A3B 560B tok: loss 1.617(pre-norm)/1.596(mHC static)/1.594(mHC dyn)/1.590(GR); avg 50.91/52.49/54.47/54.66. = Full AttnRes (1.762) at 28L; beats Block AttnRes. Prod run: -0.026 loss at 276B tok vs Qwen3.5+Muon."
+    speed_evidence: "No H_res -> one residual read per block per direction; fused read/write kernels; residual in FP8 ~lossless. Sparse top-2 read rejected (degrades after post-training)."
+    trainability_notes: "Muon+GR: 0 spikes at 4x LR vs 183/10k (AdamW Qwen3.5). Low-rank projections on AdamW. No special init."
+    batch1_3090ti: "Params cost dominates, not traffic: 6.6M per GR at d=2560 -> 0.63B over 48L (~10% of active). At d=2048,r=256: 8.4M/layer. Residual activations 4*d*2B = 16-20 KB/token, negligible."
+    verified: Y
+
+  - name: GatedNorm
+    new_vs_catalog: true
+    source_papers: ["arXiv:2601.22966", "Qwen3.8-Flash-Next tech report eq.29, §3.3"]
+    family: norm.gated
+    params_formula: "d + 2*d*r   # RMSNorm gain + low-rank W1 (d->r), W2 (r->d)"
+    flops_per_token_formula: "4*d*r + ~6*d"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {form: "RMSNorm(u) * sigmoid(W2 SiLU(W1 RMSNorm(u)))", r: "low rank (d/8 in GR)"}
+    max_scale_trained: {params: 1.25e11, active_params: 6.0e9, tokens: null, note: "inside GR in Flash-Next"}
+    quality_evidence: "~+2 avg points; W4A4 degradation ~1.2 pts (2601.22966 abs). Loss -0.002 (pre-norm) to -0.005 (AttnRes) at 28L (Qwen3.8 Tab.6). Stress 3x LR AdamW: spikes 32.0->3.2/10k, clip crossings 256->20."
+    speed_evidence: "Small GEMVs; fuse with norm."
+    trainability_notes: "Supplies explicit rescaling so the network does not grow outliers/sinks; enables larger LR; removes need for qk-clip/SwiGLU-clip."
+    batch1_3090ti: "Removes massive activations -> friendlier INT8/INT4 activation quantization on Ampere tensor cores."
+    verified: P
+
+  - name: ZeroCenteredWDRMSNorm
+    new_vs_catalog: false   # mentioned in catalog RMSNorm notes
+    source_papers: ["HF Qwen3-Next card", "Qwen3.8 report §2.1.1"]
+    family: norm
+    params_formula: "d"
+    flops_per_token_formula: "~4*d"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {gain: "1 + w (w init 0, weight-decayed)"}
+    max_scale_trained: {params: 2.4e12, active_params: 9.5e10, tokens: null}
+    quality_evidence: "Stability only; no numeric ablation published."
+    speed_evidence: "same as RMSNorm"
+    trainability_notes: "Prevents unbounded norm-gain growth; used for all norms Qwen3-Next onward."
+    verified: P
+
+  # ======================================================================= embeddings / memory
+  - name: HashedNgramEmbedding_Qwen
+    new_vs_catalog: true    # catalog only has InputEmbedding (+ Over-tokenized note)
+    source_papers: ["Qwen3.8-Flash-Next tech report §2.3", "transformers qwen4_exp Qwen4ExpTextNGramEmbedding/PLELayer", "related: arXiv:2501.16975 (Over-tokenized), Engram (Cheng et al. ACL 2026)"]
+    family: embedding.conditional_memory
+    params_formula: "n_g*M_g*d_g + d_ple*n_r*d + d_ple*d + K*n_r*d + 3*n_r*d   # tables + key_proj + value_proj + dilated dwconv + norms (applied once, at 1 layer)"
+    flops_per_token_formula: "2*(d_ple*n_r*d + d_ple*d) + 2*K*n_r*d + ~10*n_r*d   # table lookup = 0 FLOPs"
+    state_bytes_per_token_formula: "0   # fixed state: (ngram_size-1) token ids + (K-1)*dilation conv taps of n_r*d"
+    table_bytes_read_per_token: "n_g*d_g*b_w   # 16*160*2 = 5 KB (host -> device, prefetchable)"
+    hyperparams: {orders: [2, 3], n_g: 16, heads_per_order: 8, M_g: "~2e7 (distinct primes)", d_g: 160, d_ple: 2560, hash: "(t0*m0 XOR t1*m1 [XOR t2*m2]) mod p_head, EOS-aware", inject_layer: 2, gate: "per-branch sigmoid(signed-sqrt(<RMSNorm(k_i),RMSNorm(h_i)>/sqrt d))", conv: "depthwise K=4, dilation=3, SiLU", optimizer: "Adam, no WD"}
+    max_scale_trained: {params: 5.12e10, active_params: 0, tokens: null, note: "51.2B tables in Flash-Next (125B-A6B backbone)"}
+    quality_evidence: "Loss 1.585->1.541 (50x vocab, single layer @2), avg 45.44->47.94. 20x/50x/100x/200x: loss 1.553/1.541/1.534/1.526, benchmarks saturate ~50x. At fixed total params (experts traded): loss optimum 10x(25%) but no benchmark gain over MoE-only. Placement layer 1-25 ~flat; multi-layer no gain."
+    speed_evidence: "Deterministic addressing -> host-RAM offload with async prefetch overlapping layer 1."
+    trainability_notes: "Embedding tables are not orthogonalized (Adam); key/value proj on Muon."
+    batch1_3090ti: "Ideal: 5 KB/token over PCIe (~25 GB/s) is negligible; tables can live in host RAM (int8 halves size). Adds parameters without VRAM bandwidth."
+    verified: Y
+
+  # ======================================================================= MoE / scaling
+  - name: HighSparsityMoE_SigmoidAuxFree_Ling
+    new_vs_catalog: false   # catalog MoE + SharedExpert; adds Ling exact recipe + EL law
+    source_papers: ["arXiv:2507.17702", "arXiv:2510.22115", "HF inclusionAI Ling-*-2.0 configs"]
+    family: ffn.moe
+    params_formula: "E*3*d*f_e + s*3*d*f_s + d*E"
+    flops_per_token_formula: "2*(k*3*d*f_e + s*3*d*f_s + d*E)"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {E: 256, k: 8, s: 1, router: "sigmoid, aux-loss-free bias (update 1e-3), group routing 8 groups / top-4, routed scale 2.5, fp32", f_e: "d/4 (mini 512 @ d=2048)", leading_dense_layers: "1 (mini/flash), 4 (1T)"}
+    max_scale_trained: {params: 1.0e12, active_params: 5.1e10, tokens: 2.0e13}
+    quality_evidence: "EL law: 17.5B-A0.85B (A~3.4%, G=12) matches 6.1B dense on 1T tok (avg 45.5 vs 44.0) -> ~7x leverage. Optimal granularity G~8-12; 1 shared expert (~8% at high compute)."
+    speed_evidence: "Ling-mini-2.0 16B-A1.4B: ~0.75 GB/token read at 4-bit [estimate]."
+    trainability_notes: "FP8 blockwise training within 0.25% of BF16 loss; WSM checkpoint merging replaces LR decay."
+    batch1_3090ti: "Total params must fit VRAM (16B @4-bit ~9 GB OK). Small experts (512x2048) -> many tiny GEMVs; need grouped/fused expert kernel."
+    verified: Y
+
+  - name: UltraSparseMoE_Qwen
+    new_vs_catalog: false
+    source_papers: ["HF Qwen3-Next / Qwen3.5 MoE / Qwen3.8 configs", "arXiv:2501.11873 (global-batch LBL)"]
+    family: ffn.moe
+    params_formula: "E*3*d*f_e + 3*d*f_s + d*E + d   # shared expert has sigmoid gate (d params)"
+    flops_per_token_formula: "2*(k*3*d*f_e + 3*d*f_s + d*E)"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {E: [256, 512], k: [8, 10], s: 1, f_e: "d/4 (512 @2048, 640 @2560, 1024 @3072-4096, 2048 @8192)", router: "softmax top-k, norm_topk_prob, aux 1e-3 global-batch"}
+    max_scale_trained: {params: 2.4e12, active_params: 9.5e10, tokens: null}
+    quality_evidence: "Qwen3-Next-80B-A3B (15T tok) > Qwen3-32B base at <10% training cost."
+    speed_evidence: ">10x throughput vs Qwen3-32B at >32K ctx (with GDN)."
+    trainability_notes: "Router on AdamW (Muon destabilises router early)."
+    verified: Y
+
+  - name: ParScale
+    new_vs_catalog: true
+    source_papers: ["arXiv:2505.10475"]
+    family: compute_scaling.parallel_streams
+    params_formula: "base_params + P*n_prefix*L*2*n_kv*d_h + aggregator_MLP (~0.2% per stream)"
+    flops_per_token_formula: "P * base_flops_per_token + aggregation"
+    state_bytes_per_token_formula: "P * base_state_bytes_per_token   # P KV caches / P recurrent states"
+    hyperparams: {P: [1, 2, 4, 8], transform: "per-stream learnable prefix (prefix tuning)", aggregation: "dynamic weighted average via MLP"}
+    max_scale_trained: {params: 1.8e9, active_params: 1.8e9, tokens: 1.02e12, note: "1T tok P=1 then 20B tok ParScale stage; sweeps to 4.7B @42B tok"}
+    quality_evidence: "L = (A/(N*(k log P + 1)))^alpha + E, k=0.33-0.39 -> P streams ~ O(log P) params. 1.8B P=8: GSM8K 28.7->38.4, math +7.3%, code +4.3%, general +2.6%."
+    speed_evidence: "vs param scaling at equal gain, batch 1: 22x less memory increase, 6x less latency increase (1.6B, P=8)."
+    trainability_notes: "Can be added post-hoc (2% extra tokens) or PEFT-only. Not used in any shipped Qwen model."
+    batch1_3090ti: "Directly converts idle FLOPs at batch-1 decode (AI ~1-2 FLOP/B << ridge ~80-160) into quality; weights read once for P streams. Cost = P x KV/state."
+    verified: Y
+
+  - name: MTP_Qwen_multistep
+    new_vs_catalog: false   # catalog MTPHead
+    source_papers: ["HF Qwen3.5/3.8 cards (mtp_num_hidden_layers=1)", "Qwen3.8 report Tab.4", "arXiv:2510.22115"]
+    family: head.mtp
+    params_formula: "one decoder layer + 2*d*d (concat proj) ; shares embedding/LM head"
+    flops_per_token_formula: "per draft step: 1 layer"
+    state_bytes_per_token_formula: "1 attention layer KV (or QSA)"
+    hyperparams: {layers: 1, steps: "multi-step trained, used for 3-4 step speculation"}
+    max_scale_trained: {params: 2.4e12, active_params: 9.5e10, tokens: null}
+    quality_evidence: "Mean accepted length 4.06-4.07 with 4-step speculation (Flash-Next). Ling MTP weight 0.1."
+    speed_evidence: "~3-4 tokens per target forward -> large batch-1 decode win when weight-bandwidth bound."
+    trainability_notes: "Flash-Next MTP is 4B params."
+    verified: Y
+
+  # ======================================================================= ByteDance Seed
+  - name: HyperConnections_DHC
+    new_vs_catalog: false   # catalog HyperConnections_mHC (secondary) -> primary numbers here
+    source_papers: ["arXiv:2409.19606"]
+    family: residual.widened
+    params_formula: "2*(n_r*(n_r+1) + n_r + d*(n_r + n_r*(n_r+1)/n_r))   # ~ static n_r*(n_r+2) scalars + dynamic d->n_r and d->n_r^2 projections, x2 (attn, ffn)"
+    flops_per_token_formula: "~2*2*d*(n_r + n_r*n_r) + 2*n_r*n_r*d"
+    state_bytes_per_token_formula: "0   # activation n_r*d"
+    hyperparams: {n_r: [1, 2, 4, 8], dynamic: true, activation: "tanh (no-tanh slightly better downstream)"}
+    max_scale_trained: {params: 6.9e9, active_params: 6.9e9, tokens: 5.0e11, note: "OLMo-7B DHCx4; OLMoE-1B-7B"}
+    quality_evidence: "OLMo-1B 500B tok V2 loss 2.811 -> 2.781 (n=4), 2.778 (n=8); n=1 no gain; downstream 62.5 -> 63.8 (64.4 no-tanh). 7B: -0.022 loss, 70.1->71.0. OLMoE: 1.8x faster convergence."
+    speed_evidence: "FLOPs +0.15% (13.36->13.38 G/token at 7B); training memory +9.7-28%."
+    trainability_notes: "Qwen3.8 ablation: sigmoid > tanh, H_res unnecessary once read is elementwise (see GatedResidual_GR)."
+    verified: Y
+
+  - name: FracConnections
+    new_vs_catalog: true
+    source_papers: ["arXiv:2503.14125"]
+    family: residual.split
+    params_formula: "~HC with n_r=m on d/m-wide fractions (+0.014% params at 1B)"
+    flops_per_token_formula: "~+0.05% of model FLOPs"
+    state_bytes_per_token_formula: "0   # residual stays d wide"
+    hyperparams: {m: [2, 4], dynamic: true}
+    max_scale_trained: {params: 7.0e9, active_params: 1.3e9, tokens: 3.0e12}
+    quality_evidence: "DFC2 clear gain; DFC4 ~-0.014 train loss on OLMoE-1.3B; dynamic > static."
+    speed_evidence: "No residual widening -> zero extra activation traffic."
+    trainability_notes: "Drop-in; m=1 reduces to HC."
+    verified: Y
+
+  - name: VirtualWidthNetwork
+    new_vs_catalog: true
+    source_papers: ["arXiv:2511.11238"]
+    family: residual.widened_embedding
+    params_formula: "V*r*d (embedding, or low-rank) + GHC connections per layer (~HC with n_r=r)"
+    flops_per_token_formula: "base + ~HC(n_r=r) connection FLOPs"
+    state_bytes_per_token_formula: "0   # activation r*d"
+    hyperparams: {r: [2, 4, 8], connections: Generalized Hyper-Connections (dynamic), paired_with: MTP}
+    max_scale_trained: {params: null, active_params: 3.3e9, tokens: 3.0e12}
+    quality_evidence: "A0.8B 500B tok: NTP loss -0.020/-0.028/-0.035 for r=2/4/8, acc +3.2/+3.5/+4.16; A3.3B r=8: 2.5x fewer tokens to baseline loss, +2.16 acc."
+    speed_evidence: "Overhead is I/O of r*d hidden; fused kernels."
+    trainability_notes: "Log-linear loss vs r."
+    batch1_3090ti: "Embedding width is a lookup; r*d residual I/O per layer small at batch 1 but r=8 GHC projections add params."
+    verified: Y
+
+  - name: UltraMemV2
+    new_vs_catalog: true    # catalog lists 'Memory layers / UltraMem' only in md table
+    source_papers: ["arXiv:2411.12364", "arXiv:2508.18756"]
+    family: ffn.sparse_memory
+    params_formula: "knum^2 values * (vdim + pre_vdim)*... + 2*knum*kdim keys + d*(query proj) + vdim*d   # V2: PEER-style values (pre_vdim->vdim, no activation)"
+    flops_per_token_formula: "2*d*kdim*ranks + 2*2*knum*kdim + topM*(vdim+pre_vdim)*2 + 2*vdim*d"
+    state_bytes_per_token_formula: "0"
+    weight_bytes_read_per_token: "topM*(vdim+pre_vdim)*b_w + 2*knum*kdim*b_w + proj   # 1B/7B: ~4.7 MB/token values over 16 layers vs 13.4 GB table"
+    hyperparams: {placement: "every layer, parallel to FFN", knum: [360, 528], kdim: [192, 512], topM: [32, 128], vdim: [192, 768], pre_vdim: [192, 384], heads: 1, compute_share: "~17%", retrieval: "TDQKR (Tucker) + multi-core scoring + IVE (single linear)"}
+    max_scale_trained: {params: 1.2e11, active_params: 2.5e9, tokens: 4.4e12}
+    quality_evidence: "1B/7B ~ OLMoE-1B/7B (eval 2.628 vs 2.631). 2.5B/60B after CT = SeedMoE-2.5B/30B OpenBench 70.7; weaker than MoE right after PT. Long ctx +6.2 multi-round, +7.9 ICL. V1: 1.6Bx12 loss 2.24 vs MoE 2.30, dense-6.5B 2.30."
+    speed_evidence: "V1: up to 6x faster inference than MoE at equal params; memory access only reaches MoE at batch ~131K."
+    trainability_notes: "Value LR 10x with decay; principled init; memory layers 2->20 gives +4.3 bench at flat loss."
+    batch1_3090ti: "Very attractive: a 7B-total model reads ~1B params/token; table may sit in VRAM at 4-bit or host RAM. Random-row gathers need a gather-GEMV kernel."
+    verified: Y
+
+  - name: OverEncoding_NgramInputVocab
+    new_vs_catalog: true
+    source_papers: ["arXiv:2501.16975"]
+    family: embedding.conditional_memory
+    params_formula: "sum_n (V_n * d)   # hashed 1/2/3-gram tables, sliced along d into k parts"
+    flops_per_token_formula: "~0 (lookups + sum)"
+    state_bytes_per_token_formula: "0   # fixed: last (n-1) token ids"
+    table_bytes_read_per_token: "num_tables*d*b_w (few KB)"
+    hyperparams: {orders: [1, 2, 3], input_vocab: ["1.2M", "12.8M", "36M"], slicing: "split tables along d (better)", output_vocab: "unchanged (decoupled)"}
+    max_scale_trained: {params: 3.3e10, active_params: 1.3e9, tokens: 1.0e12, note: "OLMoE-7B with 26.3B embedding params; in-house 0.4B/4B MoE 600B tok"}
+    quality_evidence: "Loss log-linear in input vocab; OLMo2-400M+OE-12.8M ~ 1B baseline; OLMo2-1B loss -0.12 (400B) / -0.14 (1T); MoE 0.4B/4B MMLU 54.8->57.9, TriviaQA 39.7->49.0."
+    speed_evidence: "<5% training overhead; CPU-offloadable tables."
+    trainability_notes: "1-gram table required; 1+2+3 > 1+3."
+    batch1_3090ti: "Near-free capacity: KB/token over PCIe. Qwen3.8 n-gram embedding is the scaled successor."
+    verified: Y
+
+  - name: LoopedTransformer_Ouro
+    new_vs_catalog: true    # catalog has SharedAttentionBlock but not full-stack looping
+    source_papers: ["arXiv:2510.25741", "arXiv:2609.01343 (SMELT)"]
+    family: depth.recurrence
+    params_formula: "base_params (shared across loops) + exit gate"
+    flops_per_token_formula: "n_loop * base_flops_per_token"
+    state_bytes_per_token_formula: "n_loop * base KV (or 1x if only last loop cached: GSM8K 78.85 vs 78.92)"
+    hyperparams: {n_loop: 4, model: "24L d=2048 16 MHA x128 f=5632 (1.4B); 48L (2.6B upcycled)", norm: sandwich RMSNorm}
+    max_scale_trained: {params: 2.6e9, active_params: 2.6e9, tokens: 7.7e12}
+    quality_evidence: "Ouro 1.4B/2.6B match dense up to ~12B on reasoning. SMELT (loop middle half x2, up to 54B non-emb MoE) saves 6.8-18% training FLOPs."
+    speed_evidence: "n_loop x weight reads per token at batch 1."
+    trainability_notes: "8 loops unstable -> 4."
+    batch1_3090ti: "Bad for bandwidth-bound decode unless looped block fits on-chip (6 MB L2: no). Good for VRAM capacity (params/quality)."
+    verified: Y
+
+  - name: PolyNorm_activation
+    new_vs_catalog: true
+    source_papers: ["arXiv:2411.03884"]
+    family: ffn.activation
+    params_formula: "same as SwiGLU/MLP + 3 coefficients"
+    flops_per_token_formula: "MLP + ~10*f"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {order: 3}
+    max_scale_trained: {params: 6.9e9, active_params: 1.3e9, tokens: null}
+    quality_evidence: "1B dense loss 2.19->2.17, avg 57.47->58.68 vs SwiGLU; OLMoE val loss 2.41->2.39."
+    speed_evidence: "elementwise, fusable"
+    trainability_notes: "overflow risk in low precision at higher orders (fp16 on Ampere: care)."
+    verified: Y
+
+  - name: AHN_SWA_plus_RNN_memory
+    new_vs_catalog: true
+    source_papers: ["arXiv:2510.07318"]
+    family: attention.hybrid.retrofit
+    params_formula: "base + GDN/Mamba2 compressor (~0.4% params)"
+    flops_per_token_formula: "SWA(W) + GDN"
+    state_bytes_per_token_formula: "0 beyond window   # 2*n_kv*d_h*b*W + GDN state"
+    hyperparams: {W: 32768, rnn: [Mamba2, DeltaNet, GatedDeltaNet]}
+    max_scale_trained: {params: 1.4e10, active_params: 1.4e10, tokens: 1.0e9, note: "self-distilled onto frozen Qwen2.5-3/7/14B"}
+    quality_evidence: "Qwen2.5-3B 128K: LV-Eval 4.41->5.88, FLOPs -40.5%, cache -74%."
+    speed_evidence: "bounded cache"
+    trainability_notes: "Retrofit, 1B tokens."
+    verified: Y

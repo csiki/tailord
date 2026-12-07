@@ -1,0 +1,1 @@
+{"d": 2048, "n_units": 11, "r": 2, "hq": 8, "hkv": 2, "hd": 128, "hk": 8, "hv_mult": 2, "dk": 64, "E": 256, "K": 4, "f": 768, "fs": 1024, "fd_mult": 2, "wbits": 4, "head_bits": 4, "kv_bits": 8, "vocab": 100352, "mtp": 2, "draft_vocab": 32000}

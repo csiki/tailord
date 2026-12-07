@@ -1,0 +1,1044 @@
+{
+ "oll2_mmlu_pro": {
+  "log_aspect": {
+   "orgFE": {
+    "n": 194,
+    "n_org": 36,
+    "rho": -0.121,
+    "p": 0.092,
+    "slope": -2.143,
+    "within_sd": 0.398
+   },
+   "orgFE+logD": {
+    "n": 89,
+    "n_org": 17,
+    "rho": -0.342,
+    "p": 0.001,
+    "slope": -5.941,
+    "within_sd": 0.369
+   }
+  },
+  "log_gqa": {
+   "orgFE": {
+    "n": 192,
+    "n_org": 36,
+    "rho": 0.286,
+    "p": 5.8e-05,
+    "slope": 0.89,
+    "within_sd": 0.774
+   },
+   "orgFE+logD": {
+    "n": 89,
+    "n_org": 17,
+    "rho": 0.293,
+    "p": 0.0054,
+    "slope": 2.131,
+    "within_sd": 0.691
+   }
+  },
+  "log_vocab": {
+   "orgFE": {
+    "n": 194,
+    "n_org": 36,
+    "rho": 0.106,
+    "p": 0.14,
+    "slope": 3.773,
+    "within_sd": 0.37
+   },
+   "orgFE+logD": {
+    "n": 89,
+    "n_org": 17,
+    "rho": 0.159,
+    "p": 0.14,
+    "slope": 3.789,
+    "within_sd": 0.306
+   }
+  },
+  "emb_frac": {
+   "orgFE": {
+    "n": 194,
+    "n_org": 36,
+    "rho": 0.318,
+    "p": 6.1e-06,
+    "slope": 37.216,
+    "within_sd": 0.05
+   },
+   "orgFE+logD": {
+    "n": 89,
+    "n_org": 17,
+    "rho": 0.38,
+    "p": 0.00024,
+    "slope": 63.924,
+    "within_sd": 0.044
+   }
+  },
+  "log_context": {
+   "orgFE": {
+    "n": 184,
+    "n_org": 36,
+    "rho": 0.172,
+    "p": 0.02,
+    "slope": 1.121,
+    "within_sd": 1.253
+   },
+   "orgFE+logD": {
+    "n": 84,
+    "n_org": 15,
+    "rho": 0.239,
+    "p": 0.029,
+    "slope": 1.152,
+    "within_sd": 1.434
+   }
+  },
+  "log_rope_theta": {
+   "orgFE": {
+    "n": 145,
+    "n_org": 27,
+    "rho": 0.063,
+    "p": 0.45,
+    "slope": 1.218,
+    "within_sd": 0.594
+   },
+   "orgFE+logD": {
+    "n": 65,
+    "n_org": 12,
+    "rho": 0.225,
+    "p": 0.071,
+    "slope": 1.013,
+    "within_sd": 0.612
+   }
+  },
+  "ffn_ratio": {
+   "orgFE": {
+    "n": 182,
+    "n_org": 36,
+    "rho": 0.202,
+    "p": 0.0061,
+    "slope": 1.059,
+    "within_sd": 0.74
+   },
+   "orgFE+logD": {
+    "n": 84,
+    "n_org": 17,
+    "rho": -0.152,
+    "p": 0.17,
+    "slope": -1.378,
+    "within_sd": 0.716
+   }
+  },
+  "qk_norm": {
+   "orgFE": {
+    "n": 194,
+    "n_org": 36,
+    "rho": -0.031,
+    "p": 0.67,
+    "slope": 0.794,
+    "within_sd": 0.085
+   }
+  },
+  "hybrid": {
+   "orgFE": {
+    "n": 194,
+    "n_org": 36,
+    "rho": -0.108,
+    "p": 0.13,
+    "slope": -2.621,
+    "within_sd": 0.089
+   }
+  },
+  "is_moe": {
+   "orgFE": {
+    "n": 194,
+    "n_org": 36,
+    "rho": -0.027,
+    "p": 0.7,
+    "slope": 0.304,
+    "within_sd": 0.034
+   },
+   "orgFE+logD": {
+    "n": 89,
+    "n_org": 17,
+    "rho": -0.108,
+    "p": 0.31,
+    "slope": -57.321,
+    "within_sd": 0.016
+   }
+  },
+  "tied": {
+   "orgFE": {
+    "n": 194,
+    "n_org": 36,
+    "rho": -0.211,
+    "p": 0.0032,
+    "slope": -2.354,
+    "within_sd": 0.213
+   },
+   "orgFE+logD": {
+    "n": 89,
+    "n_org": 17,
+    "rho": -0.289,
+    "p": 0.006,
+    "slope": -8.915,
+    "within_sd": 0.206
+   }
+  },
+  "head_dim": {
+   "orgFE": {
+    "n": 192,
+    "n_org": 36,
+    "rho": 0.069,
+    "p": 0.34,
+    "slope": 0.017,
+    "within_sd": 29.174
+   },
+   "orgFE+logD": {
+    "n": 89,
+    "n_org": 17,
+    "rho": -0.024,
+    "p": 0.82,
+    "slope": -0.001,
+    "within_sd": 30.632
+   }
+  }
+ },
+ "oll2_bbh": {
+  "log_aspect": {
+   "orgFE": {
+    "n": 194,
+    "n_org": 36,
+    "rho": -0.177,
+    "p": 0.014,
+    "slope": -2.703,
+    "within_sd": 0.398
+   },
+   "orgFE+logD": {
+    "n": 89,
+    "n_org": 17,
+    "rho": -0.406,
+    "p": 8.1e-05,
+    "slope": -7.216,
+    "within_sd": 0.369
+   }
+  },
+  "log_gqa": {
+   "orgFE": {
+    "n": 192,
+    "n_org": 36,
+    "rho": 0.308,
+    "p": 1.4e-05,
+    "slope": 1.269,
+    "within_sd": 0.774
+   },
+   "orgFE+logD": {
+    "n": 89,
+    "n_org": 17,
+    "rho": 0.336,
+    "p": 0.0013,
+    "slope": 2.727,
+    "within_sd": 0.691
+   }
+  },
+  "log_vocab": {
+   "orgFE": {
+    "n": 194,
+    "n_org": 36,
+    "rho": 0.099,
+    "p": 0.17,
+    "slope": 3.274,
+    "within_sd": 0.37
+   },
+   "orgFE+logD": {
+    "n": 89,
+    "n_org": 17,
+    "rho": 0.133,
+    "p": 0.21,
+    "slope": 3.503,
+    "within_sd": 0.306
+   }
+  },
+  "emb_frac": {
+   "orgFE": {
+    "n": 194,
+    "n_org": 36,
+    "rho": 0.282,
+    "p": 6.9e-05,
+    "slope": 39.155,
+    "within_sd": 0.05
+   },
+   "orgFE+logD": {
+    "n": 89,
+    "n_org": 17,
+    "rho": 0.373,
+    "p": 0.00031,
+    "slope": 67.554,
+    "within_sd": 0.044
+   }
+  },
+  "log_context": {
+   "orgFE": {
+    "n": 184,
+    "n_org": 36,
+    "rho": 0.096,
+    "p": 0.19,
+    "slope": 0.685,
+    "within_sd": 1.253
+   },
+   "orgFE+logD": {
+    "n": 84,
+    "n_org": 15,
+    "rho": 0.217,
+    "p": 0.047,
+    "slope": 1.009,
+    "within_sd": 1.434
+   }
+  },
+  "log_rope_theta": {
+   "orgFE": {
+    "n": 145,
+    "n_org": 27,
+    "rho": 0.01,
+    "p": 0.91,
+    "slope": 0.785,
+    "within_sd": 0.594
+   },
+   "orgFE+logD": {
+    "n": 65,
+    "n_org": 12,
+    "rho": 0.221,
+    "p": 0.077,
+    "slope": 0.984,
+    "within_sd": 0.612
+   }
+  },
+  "ffn_ratio": {
+   "orgFE": {
+    "n": 182,
+    "n_org": 36,
+    "rho": 0.155,
+    "p": 0.037,
+    "slope": 0.95,
+    "within_sd": 0.74
+   },
+   "orgFE+logD": {
+    "n": 84,
+    "n_org": 17,
+    "rho": -0.163,
+    "p": 0.14,
+    "slope": -1.295,
+    "within_sd": 0.716
+   }
+  },
+  "qk_norm": {
+   "orgFE": {
+    "n": 194,
+    "n_org": 36,
+    "rho": -0.062,
+    "p": 0.39,
+    "slope": -1.153,
+    "within_sd": 0.085
+   }
+  },
+  "hybrid": {
+   "orgFE": {
+    "n": 194,
+    "n_org": 36,
+    "rho": -0.07,
+    "p": 0.33,
+    "slope": -1.49,
+    "within_sd": 0.089
+   }
+  },
+  "is_moe": {
+   "orgFE": {
+    "n": 194,
+    "n_org": 36,
+    "rho": -0.015,
+    "p": 0.84,
+    "slope": -0.571,
+    "within_sd": 0.034
+   },
+   "orgFE+logD": {
+    "n": 89,
+    "n_org": 17,
+    "rho": -0.066,
+    "p": 0.54,
+    "slope": -21.795,
+    "within_sd": 0.016
+   }
+  },
+  "tied": {
+   "orgFE": {
+    "n": 194,
+    "n_org": 36,
+    "rho": -0.152,
+    "p": 0.034,
+    "slope": -2.458,
+    "within_sd": 0.213
+   },
+   "orgFE+logD": {
+    "n": 89,
+    "n_org": 17,
+    "rho": -0.318,
+    "p": 0.0024,
+    "slope": -9.906,
+    "within_sd": 0.206
+   }
+  },
+  "head_dim": {
+   "orgFE": {
+    "n": 192,
+    "n_org": 36,
+    "rho": 0.024,
+    "p": 0.74,
+    "slope": 0.014,
+    "within_sd": 29.174
+   },
+   "orgFE+logD": {
+    "n": 89,
+    "n_org": 17,
+    "rho": -0.105,
+    "p": 0.33,
+    "slope": -0.013,
+    "within_sd": 30.632
+   }
+  }
+ },
+ "oll2_math_l5": {
+  "log_aspect": {
+   "orgFE": {
+    "n": 194,
+    "n_org": 36,
+    "rho": -0.107,
+    "p": 0.14,
+    "slope": -1.457,
+    "within_sd": 0.398
+   },
+   "orgFE+logD": {
+    "n": 89,
+    "n_org": 17,
+    "rho": -0.259,
+    "p": 0.014,
+    "slope": -2.817,
+    "within_sd": 0.369
+   }
+  },
+  "log_gqa": {
+   "orgFE": {
+    "n": 192,
+    "n_org": 36,
+    "rho": 0.229,
+    "p": 0.0014,
+    "slope": 0.944,
+    "within_sd": 0.774
+   },
+   "orgFE+logD": {
+    "n": 89,
+    "n_org": 17,
+    "rho": 0.252,
+    "p": 0.017,
+    "slope": 1.527,
+    "within_sd": 0.691
+   }
+  },
+  "log_vocab": {
+   "orgFE": {
+    "n": 194,
+    "n_org": 36,
+    "rho": 0.115,
+    "p": 0.11,
+    "slope": 2.539,
+    "within_sd": 0.37
+   },
+   "orgFE+logD": {
+    "n": 89,
+    "n_org": 17,
+    "rho": 0.211,
+    "p": 0.047,
+    "slope": 3.675,
+    "within_sd": 0.306
+   }
+  },
+  "emb_frac": {
+   "orgFE": {
+    "n": 194,
+    "n_org": 36,
+    "rho": 0.216,
+    "p": 0.0024,
+    "slope": 22.084,
+    "within_sd": 0.05
+   },
+   "orgFE+logD": {
+    "n": 89,
+    "n_org": 17,
+    "rho": 0.249,
+    "p": 0.019,
+    "slope": 38.047,
+    "within_sd": 0.044
+   }
+  },
+  "log_context": {
+   "orgFE": {
+    "n": 184,
+    "n_org": 36,
+    "rho": 0.078,
+    "p": 0.29,
+    "slope": 0.145,
+    "within_sd": 1.253
+   },
+   "orgFE+logD": {
+    "n": 84,
+    "n_org": 15,
+    "rho": 0.226,
+    "p": 0.038,
+    "slope": 0.715,
+    "within_sd": 1.434
+   }
+  },
+  "log_rope_theta": {
+   "orgFE": {
+    "n": 145,
+    "n_org": 27,
+    "rho": -0.064,
+    "p": 0.45,
+    "slope": -1.473,
+    "within_sd": 0.594
+   },
+   "orgFE+logD": {
+    "n": 65,
+    "n_org": 12,
+    "rho": 0.042,
+    "p": 0.74,
+    "slope": 0.092,
+    "within_sd": 0.612
+   }
+  },
+  "ffn_ratio": {
+   "orgFE": {
+    "n": 182,
+    "n_org": 36,
+    "rho": 0.132,
+    "p": 0.076,
+    "slope": 1.125,
+    "within_sd": 0.74
+   },
+   "orgFE+logD": {
+    "n": 84,
+    "n_org": 17,
+    "rho": -0.208,
+    "p": 0.057,
+    "slope": -0.727,
+    "within_sd": 0.716
+   }
+  },
+  "qk_norm": {
+   "orgFE": {
+    "n": 194,
+    "n_org": 36,
+    "rho": 0.013,
+    "p": 0.86,
+    "slope": -5.116,
+    "within_sd": 0.085
+   }
+  },
+  "hybrid": {
+   "orgFE": {
+    "n": 194,
+    "n_org": 36,
+    "rho": -0.012,
+    "p": 0.86,
+    "slope": 0.283,
+    "within_sd": 0.089
+   }
+  },
+  "is_moe": {
+   "orgFE": {
+    "n": 194,
+    "n_org": 36,
+    "rho": -0.044,
+    "p": 0.54,
+    "slope": 14.876,
+    "within_sd": 0.034
+   },
+   "orgFE+logD": {
+    "n": 89,
+    "n_org": 17,
+    "rho": -0.054,
+    "p": 0.61,
+    "slope": 13.836,
+    "within_sd": 0.016
+   }
+  },
+  "tied": {
+   "orgFE": {
+    "n": 194,
+    "n_org": 36,
+    "rho": -0.196,
+    "p": 0.0062,
+    "slope": -3.584,
+    "within_sd": 0.213
+   },
+   "orgFE+logD": {
+    "n": 89,
+    "n_org": 17,
+    "rho": -0.364,
+    "p": 0.00046,
+    "slope": -7.311,
+    "within_sd": 0.206
+   }
+  },
+  "head_dim": {
+   "orgFE": {
+    "n": 192,
+    "n_org": 36,
+    "rho": -0.014,
+    "p": 0.85,
+    "slope": 0.008,
+    "within_sd": 29.174
+   },
+   "orgFE+logD": {
+    "n": 89,
+    "n_org": 17,
+    "rho": -0.081,
+    "p": 0.45,
+    "slope": -0.005,
+    "within_sd": 30.632
+   }
+  }
+ },
+ "pool_mmlu": {
+  "log_aspect": {
+   "orgFE": {
+    "n": 344,
+    "n_org": 44,
+    "rho": -0.147,
+    "p": 0.0064,
+    "slope": -4.389,
+    "within_sd": 0.401
+   },
+   "orgFE+logD": {
+    "n": 149,
+    "n_org": 25,
+    "rho": -0.217,
+    "p": 0.0078,
+    "slope": -4.997,
+    "within_sd": 0.36
+   }
+  },
+  "log_gqa": {
+   "orgFE": {
+    "n": 323,
+    "n_org": 42,
+    "rho": 0.108,
+    "p": 0.053,
+    "slope": 0.395,
+    "within_sd": 0.954
+   },
+   "orgFE+logD": {
+    "n": 143,
+    "n_org": 24,
+    "rho": 0.047,
+    "p": 0.58,
+    "slope": -0.545,
+    "within_sd": 0.919
+   }
+  },
+  "log_vocab": {
+   "orgFE": {
+    "n": 344,
+    "n_org": 44,
+    "rho": 0.228,
+    "p": 2e-05,
+    "slope": 3.146,
+    "within_sd": 0.536
+   },
+   "orgFE+logD": {
+    "n": 149,
+    "n_org": 25,
+    "rho": 0.317,
+    "p": 8e-05,
+    "slope": 2.231,
+    "within_sd": 0.542
+   }
+  },
+  "emb_frac": {
+   "orgFE": {
+    "n": 344,
+    "n_org": 44,
+    "rho": 0.238,
+    "p": 7.9e-06,
+    "slope": 30.93,
+    "within_sd": 0.059
+   },
+   "orgFE+logD": {
+    "n": 149,
+    "n_org": 25,
+    "rho": 0.177,
+    "p": 0.03,
+    "slope": 24.947,
+    "within_sd": 0.046
+   }
+  },
+  "log_context": {
+   "orgFE": {
+    "n": 318,
+    "n_org": 43,
+    "rho": 0.104,
+    "p": 0.063,
+    "slope": 0.658,
+    "within_sd": 1.228
+   },
+   "orgFE+logD": {
+    "n": 140,
+    "n_org": 23,
+    "rho": 0.025,
+    "p": 0.77,
+    "slope": 0.094,
+    "within_sd": 1.294
+   }
+  },
+  "log_rope_theta": {
+   "orgFE": {
+    "n": 200,
+    "n_org": 33,
+    "rho": -0.046,
+    "p": 0.52,
+    "slope": -0.09,
+    "within_sd": 0.779
+   },
+   "orgFE+logD": {
+    "n": 99,
+    "n_org": 17,
+    "rho": -0.296,
+    "p": 0.003,
+    "slope": -4.45,
+    "within_sd": 0.466
+   }
+  },
+  "ffn_ratio": {
+   "orgFE": {
+    "n": 321,
+    "n_org": 44,
+    "rho": -0.003,
+    "p": 0.95,
+    "slope": 0.132,
+    "within_sd": 0.811
+   },
+   "orgFE+logD": {
+    "n": 138,
+    "n_org": 25,
+    "rho": -0.016,
+    "p": 0.85,
+    "slope": -0.186,
+    "within_sd": 0.822
+   }
+  },
+  "qk_norm": {
+   "orgFE": {
+    "n": 344,
+    "n_org": 44,
+    "rho": 0.094,
+    "p": 0.082,
+    "slope": 3.19,
+    "within_sd": 0.09
+   },
+   "orgFE+logD": {
+    "n": 149,
+    "n_org": 25,
+    "rho": 0.004,
+    "p": 0.96,
+    "slope": -0.985,
+    "within_sd": 0.076
+   }
+  },
+  "hybrid": {
+   "orgFE": {
+    "n": 344,
+    "n_org": 44,
+    "rho": -0.018,
+    "p": 0.73,
+    "slope": -3.189,
+    "within_sd": 0.138
+   },
+   "orgFE+logD": {
+    "n": 149,
+    "n_org": 25,
+    "rho": -0.155,
+    "p": 0.059,
+    "slope": -11.842,
+    "within_sd": 0.079
+   }
+  },
+  "is_moe": {
+   "orgFE": {
+    "n": 344,
+    "n_org": 44,
+    "rho": -0.029,
+    "p": 0.59,
+    "slope": -1.079,
+    "within_sd": 0.073
+   },
+   "orgFE+logD": {
+    "n": 149,
+    "n_org": 25,
+    "rho": -0.039,
+    "p": 0.64,
+    "slope": -5.437,
+    "within_sd": 0.078
+   }
+  },
+  "tied": {
+   "orgFE": {
+    "n": 344,
+    "n_org": 44,
+    "rho": -0.125,
+    "p": 0.021,
+    "slope": -2.008,
+    "within_sd": 0.197
+   },
+   "orgFE+logD": {
+    "n": 149,
+    "n_org": 25,
+    "rho": -0.081,
+    "p": 0.33,
+    "slope": -2.961,
+    "within_sd": 0.192
+   }
+  },
+  "head_dim": {
+   "orgFE": {
+    "n": 323,
+    "n_org": 42,
+    "rho": -0.118,
+    "p": 0.033,
+    "slope": -0.016,
+    "within_sd": 42.684
+   },
+   "orgFE+logD": {
+    "n": 143,
+    "n_org": 24,
+    "rho": -0.156,
+    "p": 0.063,
+    "slope": -0.029,
+    "within_sd": 28.037
+   }
+  }
+ },
+ "pool_mmlu_pro": {
+  "log_aspect": {
+   "orgFE": {
+    "n": 277,
+    "n_org": 46,
+    "rho": -0.087,
+    "p": 0.15,
+    "slope": -2.401,
+    "within_sd": 0.404
+   },
+   "orgFE+logD": {
+    "n": 130,
+    "n_org": 25,
+    "rho": -0.236,
+    "p": 0.007,
+    "slope": -3.957,
+    "within_sd": 0.357
+   }
+  },
+  "log_gqa": {
+   "orgFE": {
+    "n": 272,
+    "n_org": 45,
+    "rho": 0.176,
+    "p": 0.0035,
+    "slope": 0.538,
+    "within_sd": 0.912
+   },
+   "orgFE+logD": {
+    "n": 127,
+    "n_org": 24,
+    "rho": 0.213,
+    "p": 0.016,
+    "slope": 1.502,
+    "within_sd": 0.831
+   }
+  },
+  "log_vocab": {
+   "orgFE": {
+    "n": 277,
+    "n_org": 46,
+    "rho": 0.139,
+    "p": 0.02,
+    "slope": 1.606,
+    "within_sd": 0.446
+   },
+   "orgFE+logD": {
+    "n": 130,
+    "n_org": 25,
+    "rho": 0.108,
+    "p": 0.22,
+    "slope": 0.432,
+    "within_sd": 0.477
+   }
+  },
+  "emb_frac": {
+   "orgFE": {
+    "n": 277,
+    "n_org": 46,
+    "rho": 0.191,
+    "p": 0.0014,
+    "slope": 28.086,
+    "within_sd": 0.051
+   },
+   "orgFE+logD": {
+    "n": 130,
+    "n_org": 25,
+    "rho": 0.251,
+    "p": 0.004,
+    "slope": 47.884,
+    "within_sd": 0.048
+   }
+  },
+  "log_context": {
+   "orgFE": {
+    "n": 264,
+    "n_org": 46,
+    "rho": 0.122,
+    "p": 0.048,
+    "slope": 0.936,
+    "within_sd": 1.306
+   },
+   "orgFE+logD": {
+    "n": 122,
+    "n_org": 23,
+    "rho": 0.21,
+    "p": 0.02,
+    "slope": 0.729,
+    "within_sd": 1.471
+   }
+  },
+  "log_rope_theta": {
+   "orgFE": {
+    "n": 213,
+    "n_org": 37,
+    "rho": 0.143,
+    "p": 0.038,
+    "slope": 1.053,
+    "within_sd": 0.78
+   },
+   "orgFE+logD": {
+    "n": 103,
+    "n_org": 20,
+    "rho": -0.01,
+    "p": 0.92,
+    "slope": -0.184,
+    "within_sd": 0.574
+   }
+  },
+  "ffn_ratio": {
+   "orgFE": {
+    "n": 249,
+    "n_org": 44,
+    "rho": 0.049,
+    "p": 0.44,
+    "slope": -0.333,
+    "within_sd": 0.844
+   },
+   "orgFE+logD": {
+    "n": 115,
+    "n_org": 23,
+    "rho": -0.099,
+    "p": 0.29,
+    "slope": -0.892,
+    "within_sd": 0.828
+   }
+  },
+  "qk_norm": {
+   "orgFE": {
+    "n": 277,
+    "n_org": 46,
+    "rho": 0.024,
+    "p": 0.69,
+    "slope": -1.164,
+    "within_sd": 0.101
+   },
+   "orgFE+logD": {
+    "n": 130,
+    "n_org": 25,
+    "rho": 0.023,
+    "p": 0.8,
+    "slope": 0.224,
+    "within_sd": 0.081
+   }
+  },
+  "hybrid": {
+   "orgFE": {
+    "n": 277,
+    "n_org": 46,
+    "rho": 0.093,
+    "p": 0.12,
+    "slope": 4.301,
+    "within_sd": 0.19
+   },
+   "orgFE+logD": {
+    "n": 130,
+    "n_org": 25,
+    "rho": 0.046,
+    "p": 0.61,
+    "slope": 2.082,
+    "within_sd": 0.121
+   }
+  },
+  "is_moe": {
+   "orgFE": {
+    "n": 277,
+    "n_org": 46,
+    "rho": -0.057,
+    "p": 0.34,
+    "slope": -6.384,
+    "within_sd": 0.092
+   },
+   "orgFE+logD": {
+    "n": 130,
+    "n_org": 25,
+    "rho": -0.095,
+    "p": 0.28,
+    "slope": -8.437,
+    "within_sd": 0.099
+   }
+  },
+  "tied": {
+   "orgFE": {
+    "n": 277,
+    "n_org": 46,
+    "rho": -0.184,
+    "p": 0.0021,
+    "slope": -4.133,
+    "within_sd": 0.209
+   },
+   "orgFE+logD": {
+    "n": 130,
+    "n_org": 25,
+    "rho": -0.206,
+    "p": 0.019,
+    "slope": -7.161,
+    "within_sd": 0.201
+   }
+  },
+  "head_dim": {
+   "orgFE": {
+    "n": 272,
+    "n_org": 45,
+    "rho": -0.007,
+    "p": 0.91,
+    "slope": 0.003,
+    "within_sd": 47.404
+   },
+   "orgFE+logD": {
+    "n": 127,
+    "n_org": 24,
+    "rho": -0.021,
+    "p": 0.81,
+    "slope": 0.005,
+    "within_sd": 43.606
+   }
+  }
+ }
+}

@@ -1,0 +1,418 @@
+# Annotated paper tables -> build/effects.parquet (scripts/build_papers.py).
+# Fields: paper, table (idx in raw/papers/<id>/tables.json), axis, kind (controlled | sweep | comparison | scaling_fit |
+#   recipe | throughput | ablation), controlled (same data/tokens across arms), what (arms + setup, from the caption /
+#   table, no outside facts), metrics {regex on column header: benchmark id} (omit = keep all columns), shots,
+#   tokens, params, higher_is_better, notes.
+tables:
+# ------------------------------------------------------------------ looping / recurrent depth
+- {paper: "2502.05171", table: 2, axis: looping, kind: controlled, controlled: true,
+   what: "Huginn-3.5B recurrent-depth model vs fixed-depth baseline, same setup and data; rows = model, tokens, test recurrence r (r=32 vs r=1); lm-eval zero-shot",
+   metrics: {"ARC-E": arc_e, "ARC-C": arc_c, "HellaSwag": hellaswag, "MMLU": mmlu, "OBQA": openbookqa, "PiQA": piqa, "SciQ": sciq, "WinoGrande": winogrande, "GSM8K": gsm8k_cot_flex_strict}}
+- {paper: "2510.25741", table: 9, axis: looping, kind: sweep, controlled: true,
+   what: "Ouro-1.4B base (24 layers, d2048, trained with 4 recurrent steps, 7.7T tokens) evaluated at UT steps 1..8 (5-8 extrapolation)",
+   metrics: {"ARC-C": arc_c, "ARC-E": arc_e, "C-QA": commonsenseqa, "HellaSwag": hellaswag, "MMLU": mmlu, "Winogrande": winogrande}}
+- {paper: "2510.25741", table: 10, axis: looping, kind: sweep, controlled: true,
+   what: "Ouro-2.6B base (48 layers, d2048, trained with 4 recurrent steps) evaluated at UT steps 1..8 (5-8 extrapolation)",
+   metrics: {"ARC-C": arc_c, "ARC-E": arc_e, "C-QA": commonsenseqa, "HellaSwag": hellaswag, "MMLU": mmlu, "Winogrande": winogrande}}
+- {paper: "2510.25741", table: 11, axis: looping, kind: sweep, controlled: true, what: "Ouro-1.4B-Thinking by recurrent step (trained T=4)"}
+- {paper: "2510.25741", table: 12, axis: looping, kind: sweep, controlled: true, what: "Ouro-2.6B-Thinking by recurrent step (trained T=4)"}
+- {paper: "2510.25741", table: 13, axis: looping, kind: ablation, controlled: true,
+   what: "Ouro decode KV-cache sharing across recurrent steps: full 4x cache vs first-step / last-step / averaged (4x less memory)"}
+- {paper: "2510.25741", table: 18, axis: looping, kind: controlled, controlled: true,
+   what: "Average benchmark gap (Standard model score minus looped model score) at recurrent step 2 and 4 for 170M-1.3B; definition of Standard model per paper Sec. (gap grows with steps)",
+   higher_is_better: false}
+- {paper: "2510.25741", table: 0, axis: looping, kind: recipe, controlled: false, what: "Ouro 1.4B/2.6B training recipe per stage (lr, schedule, batch, seq len, tokens, recurrent steps, KL beta, RoPE base, data focus)"}
+- {paper: "2510.25741", table: 1, axis: looping, kind: recipe, controlled: false, what: "Ouro architecture configs (layers, d_model, MHA, SwiGLU, RoPE, vocab 49152)"}
+- {paper: "2511.07384", table: 1, axis: looping, kind: controlled, controlled: true, tokens: 120e9,
+   what: "Retrofitted recurrence on TinyLlama-1.1B: Takase (random) init vs pretrained Llama init, 120B tokens, rows = test recurrence 1..32; zero-shot",
+   metrics: {"Arc-E": arc_e, "Arc-C": arc_c, "HS": hellaswag, "WG": winogrande, "MMLU": mmlu, "PIQA": piqa, "OBQA": openbookqa}}
+- {paper: "2511.07384", table: 2, axis: looping, kind: controlled, controlled: true,
+   what: "TinyLlama retrofits (sections = train recurrence / config), rows = test recurrence, vs non-recurrent model trained identically and the HF original",
+   metrics: {"Arc-E": arc_e, "Arc-C": arc_c, "HS": hellaswag, "WG": winogrande, "MMLU": mmlu, "PIQA": piqa, "OBQA": openbookqa, "GSM8K": gsm8k, "MATH": math}}
+- {paper: "2511.07384", table: 3, axis: looping, kind: controlled, controlled: true,
+   what: "OLMo-2-0425-1B retrofitted to (prelude 4, recurrent 6, coda 4) layers; sections = train recurrence 4/8/16/32, rows = test recurrence; 'Olmo-2 Non-Recurrent' = same continued training without recurrence; last row = HF original",
+   metrics: {"Arc-E": arc_e, "Arc-C": arc_c, "HS": hellaswag, "WG": winogrande, "MMLU": mmlu, "PIQA": piqa, "OBQA": openbookqa, "GSM8K": gsm8k, "MATH": math}}
+- {paper: "2511.07384", table: 4, axis: looping, kind: controlled, controlled: true,
+   what: "Llama-3.2-1B retrofitted (4,6,4); sections = train recurrence, rows = test recurrence; non-recurrent control + HF original",
+   metrics: {"Arc-E": arc_e, "Arc-C": arc_c, "HS": hellaswag, "WG": winogrande, "MMLU": mmlu, "PIQA": piqa, "OBQA": openbookqa, "GSM8K": gsm8k, "MATH": math}}
+- {paper: "2511.07384", table: 7, axis: looping, kind: recipe, controlled: false, what: "Exact parameter counts of depth-recurrent retrofits (embeddings, body, prelude, recurrent block, coda)"}
+- {paper: "2511.07384", table: 8, axis: looping, kind: recipe, controlled: false, what: "Which original layers form prelude / recurrent block / coda in each retrofit"}
+- {paper: "2604.21106", table: 0, axis: looping, kind: scaling_fit, controlled: true,
+   what: "Chinchilla fit L = E + A/N^alpha + B/D^beta per recurrence r = 1,2,4,8 (iso-depth looped LMs)"}
+- {paper: "2604.21106", table: 1, axis: looping, kind: scaling_fit, controlled: true,
+   what: "Joint law N_eff = N_once + r^phi N_rec: phi free = 0.459 [0.41, 0.53]; restricted phi=0 (pure sharing) and phi=1 (non-looped equivalent) fit worse"}
+- {paper: "2604.21106", table: 10, axis: looping, kind: scaling_fit, controlled: true,
+   what: "Recurrence-equivalence exponent phi by target (validation loss / parametric knowledge / reading comprehension) for baseline, truncated BPTT, hyperconnections"}
+- {paper: "2604.21106", table: 11, axis: looping, kind: controlled, controlled: true, tokens: 47e9, higher_is_better: false,
+   what: "Width s=34 extrapolation runs (47B tokens): validation and downstream continuation losses for r=1 vs r=4 at iso-depth; gap = r4 - r1 (positive = looped worse); knowledge hurt most, reasoning primitives slightly better"}
+- {paper: "2609.40316", table: 1, axis: looping_moe, kind: controlled, controlled: true,
+   what: "A0.6B-2.9B MoE (R=1) vs A0.3B-1.3B LoopMoE at test recurrence R=1..5, matched training compute ~1.5e22 FLOPs; 14 lm-eval benchmarks + overall"}
+- {paper: "2610.26030", table: 8, axis: looping, kind: controlled, controlled: true, higher_is_better: false,
+   what: "Compute-optimal pairs: no looping (1,1) vs 2 forward / 2 backward loops (2,2) at matched compute 1.6e18-2.2e19 FLOPs; loss mean of 3 seeds; looped model uses ~30% fewer params; +8% compute row flips sign"}
+- {paper: "2610.26030", table: 4, axis: looping, kind: controlled, controlled: true, higher_is_better: false,
+   what: "Reducing forward depth at equal training compute: validation losses at D=16 D0 (17.2B tokens) for (T,B) loop settings"}
+- {paper: "2507.10524", table: 4, axis: looping, kind: controlled, controlled: true,
+   what: "Mixture-of-Recursions vs Recursive vs Vanilla Transformers under fixed FLOPs (16.5e18) and fixed tokens (20B), FineWeb-Edu, NLL + few-shot accuracy"}
+- {paper: "2507.10524", table: 10, axis: looping, kind: controlled, controlled: true,
+   what: "MoR vs Recursive vs Vanilla at 1.7B scale, fixed FLOPs 68.5e18, FineWeb-Edu, few-shot accuracy"}
+- {paper: "2507.10524", table: 11, axis: looping, kind: controlled, controlled: true,
+   what: "MoR with different numbers of recursions at the same parameter count (vanilla = recursion 1), 10B tokens FineWeb-Edu"}
+- {paper: "2507.10524", table: 12, axis: looping, kind: controlled, controlled: true,
+   what: "isoFLOP analysis across three compute budgets: Vanilla / Recursive / MoR, NLL + six downstream tasks"}
+- {paper: "2410.20672", table: 8, axis: looping, kind: controlled, controlled: true,
+   what: "Relaxed Recursive Transformers (layer-wise LoRA) vs non-relaxed recursive, same looping init; Gemma / TinyLlama / Pythia uptrained; few-shot accuracy deltas"}
+- {paper: "2410.20672", table: 15, axis: looping, kind: throughput, controlled: true,
+   what: "Generation time per token for recursive vs base models, batch 1 and max batch, single A100 40GB"}
+# ------------------------------------------------------------------ MoE
+- {paper: "2101.03961", table: 0, axis: moe, kind: controlled, controlled: true, notes: "T5 encoder-decoder, C4 span corruption",
+   what: "Switch (top-1) vs MoE (top-2) vs dense T5 at matched FLOPs/token: quality (neg log perplexity) at fixed steps and fixed time, speed"}
+- {paper: "2101.03961", table: 9, axis: moe, kind: comparison, controlled: true, notes: "T5 encoder-decoder",
+   what: "Switch model design (experts, capacity, params, FLOPs) vs T5 dense baselines and pre-training quality"}
+- {paper: "2101.03961", table: 10, axis: moe, kind: ablation, controlled: true, notes: "T5 encoder-decoder", what: "Experts in attention layers vs FFN-only experts, 32 experts"}
+- {paper: "2101.03961", table: 6, axis: distill, kind: controlled, controlled: true, what: "Distilling sparse Switch models into dense T5-Base: fraction of quality gain preserved per compression rate"}
+- {paper: "2202.08906", table: 7, axis: moe, kind: ablation, controlled: true, notes: "T5 encoder-decoder", what: "Capacity factor (train / eval) and routing algorithm (top-1, top-2, BPR) vs quality"}
+- {paper: "2202.08906", table: 9, axis: moe, kind: controlled, controlled: true, notes: "T5 encoder-decoder", what: "FLOP-matched dense-L vs sparse ST-MoE-L fine-tuning results per task"}
+- {paper: "2202.08906", table: 15, axis: moe, kind: ablation, controlled: true, what: "Adding a dense FFN before/after each sparse layer improves quality"}
+- {paper: "2202.08906", table: 20, axis: moe, kind: ablation, controlled: true, what: "Top-2 vs top-3 routing with thresholds"}
+- {paper: "2401.06066", table: 0, axis: moe, kind: controlled, controlled: true, what: "Validation experiments (~2B total, same data/tokens): dense vs hash layer vs Switch vs GShard vs DeepSeekMoE (fine-grained + shared experts)"}
+- {paper: "2401.06066", table: 1, axis: moe, kind: controlled, controlled: true, what: "DeepSeekMoE vs larger GShard (1.5x experts) and larger dense models, same data"}
+- {paper: "2401.06066", table: 2, axis: moe, kind: controlled, controlled: true, what: "DeepSeek 7B dense vs DeepSeekMoE 16B (2.8B active, 40.5% compute), same 2T-token corpus"}
+- {paper: "2401.06066", table: 5, axis: moe, kind: controlled, controlled: true, what: "DeepSeek 67B dense vs ~140B-total MoE variants"}
+- {paper: "2401.06066", table: 6, axis: moe, kind: recipe, controlled: false, what: "DeepSeekMoE hyper-parameters per size (layers, d, experts, shared, relative expert size, lr, batch)"}
+- {paper: "2409.02060", table: 0, axis: moe, kind: ablation, controlled: true, what: "OLMoE key design choices from ablations (expert granularity, shared expert, routing, load balancing, upcycling)"}
+- {paper: "2409.02060", table: 3, axis: moe, kind: comparison, controlled: false, what: "OLMoE-1B-7B after pretraining vs larger MoEs and dense LMs (OLMES)"}
+- {paper: "2409.02060", table: 9, axis: moe, kind: recipe, controlled: false, what: "Pretraining hyperparameters OLMoE-1B-7B vs comparable models trained from scratch"}
+- {paper: "2409.02060", table: 10, axis: moe, kind: sweep, controlled: true, what: "Downstream evaluation during and after pretraining (OLMES) by checkpoint"}
+- {paper: "2402.07871", table: 0, axis: moe, kind: scaling_fit, controlled: true, what: "Fine-grained MoE scaling law coefficients (granularity G, params N, tokens D)"}
+- {paper: "2402.07871", table: 1, axis: moe, kind: scaling_fit, controlled: true, what: "Compute-optimal N, D and granularity for MoE models per compute budget"}
+- {paper: "2507.17702", table: 0, axis: moe, kind: scaling_fit, controlled: true, what: "Compute-optimal model/data allocation laws, MoE vs dense on identical data"}
+- {paper: "2507.17702", table: 1, axis: moe, kind: scaling_fit, controlled: true, what: "Efficiency-leverage law coefficients (activation ratio, granularity)"}
+- {paper: "2507.17702", table: 3, axis: moe, kind: controlled, controlled: true, what: "Ling-mini-beta 17B-A0.8B MoE vs Dense-6.1B, same data and tokens: per-benchmark comparison"}
+- {paper: "2507.17702", table: 6, axis: moe, kind: sweep, controlled: true, what: "Expert activation ratio sweep (configs, fixed 2 active experts, varying total)"}
+- {paper: "2507.17702", table: 7, axis: moe, kind: sweep, controlled: true, what: "Expert granularity sweep configs"}
+- {paper: "2507.17702", table: 8, axis: moe, kind: sweep, controlled: true, what: "Shared expert ratio sweep (E=256)"}
+- {paper: "2507.17702", table: 9, axis: moe, kind: sweep, controlled: true, what: "Arrangement of MoE vs dense layers (60 layers total)"}
+- {paper: "2507.17702", table: 10, axis: moe, kind: sweep, controlled: true, what: "Compute allocation attention vs FFN under fixed MoE structure"}
+- {paper: "2202.01169", table: 1, axis: moe, kind: scaling_fit, controlled: true, what: "Unified routed scaling law solutions (N, E) for S-Base / RL-R / Hash routing"}
+- {paper: "2202.01169", table: 7, axis: moe, kind: scaling_fit, controlled: true, what: "Downstream task scaling coefficients for routed models"}
+- {paper: "2408.15664", table: 1, axis: moe, kind: controlled, controlled: true, what: "Loss-free balancing (bias) vs auxiliary-loss balancing at 1B and 3B: perplexity and max violation"}
+- {paper: "2408.15664", table: 4, axis: moe, kind: recipe, controlled: false, what: "Model architecture of the 1B / 3B MoE testbeds"}
+# ------------------------------------------------------------------ attention / sequence mixers
+- {paper: "2305.13245", table: 0, axis: attention, kind: controlled, controlled: true, notes: "T5 encoder-decoder",
+   what: "MHA vs MQA vs GQA (uptrained 5% from MHA checkpoint) T5-Large/XXL: inference time per sample and average dev performance"}
+- {paper: "2312.00752", table: 0, axis: mixer, kind: comparison, controlled: false, what: "Mamba vs open LMs (Pythia, RWKV, ...) at 130M-2.8B, Pile 300B tokens, zero-shot"}
+- {paper: "2312.00752", table: 1, axis: mixer, kind: ablation, controlled: true, what: "Architecture (Mamba / H3 block) x inner SSM layer (S4, Hyena, S6) ablation, perplexity"}
+- {paper: "2312.00752", table: 2, axis: mixer, kind: controlled, controlled: true, what: "Induction heads length generalization 2^6..2^20, trained at 256: MHA variants vs SSMs vs Mamba"}
+- {paper: "2312.00752", table: 3, axis: mixer, kind: recipe, controlled: false, what: "Scaling-law model sizes and hyperparameters (layers, d_model, heads, lr, batch, tokens)"}
+- {paper: "2405.21060", table: 1, axis: mixer, kind: sweep, controlled: true, what: "350M 48-layer SSD model with 0..N attention layers: perplexity (best ~10% attention)"}
+- {paper: "2405.21060", table: 2, axis: mixer, kind: controlled, controlled: true, what: "Combining SSD, MLP and attention layers at 2.7B, zero-shot (300B tokens Pile)"}
+- {paper: "2405.21060", table: 4, axis: mixer, kind: ablation, controlled: true, what: "Multi-head structure of SSM (multi-input / multi-value / multi-query / multi-key heads)"}
+- {paper: "2405.21060", table: 7, axis: mixer, kind: comparison, controlled: false, what: "Mamba-2 vs open LMs zero-shot by size"}
+- {paper: "2406.07887", table: 1, axis: mixer, kind: controlled, controlled: true, tokens: 1.1e12, params: 8e9,
+   what: "8B Mamba vs Mamba-2 vs Transformer, same 1.1T tokens: 12 standard tasks"}
+- {paper: "2406.07887", table: 2, axis: mixer, kind: controlled, controlled: true, tokens: 3.5e12, params: 8e9,
+   what: "8B Mamba-2 vs Transformer, 3.5T tokens"}
+- {paper: "2406.07887", table: 3, axis: mixer, kind: controlled, controlled: true, what: "MMLU by task format (standard / choice text / cloze) for pure SSM vs Transformer: SSM weak on standard MC format"}
+- {paper: "2406.07887", table: 4, axis: mixer, kind: ablation, controlled: true, what: "840M hybrid Mamba-Transformer with vs without RoPE (8% attention)"}
+- {paper: "2406.07887", table: 6, axis: mixer, kind: controlled, controlled: true, tokens: 3.5e12, params: 8e9,
+   what: "8B Mamba-2-Hybrid (Mamba-2 43%, attention 7%, MLP 50%) vs pure Mamba-2 vs Transformer, 3.5T tokens: 12 tasks"}
+- {paper: "2406.07887", table: 7, axis: mixer, kind: controlled, controlled: true, what: "16K/32K long-context extensions of hybrid vs Transformer, standard tasks"}
+- {paper: "2406.07887", table: 8, axis: mixer, kind: controlled, controlled: true, what: "Natural long-context tasks: hybrid vs Transformer base + extensions"}
+- {paper: "2406.07887", table: 9, axis: mixer, kind: controlled, controlled: true, what: "RULER synthetic long-context: hybrid vs Transformer"}
+- {paper: "2412.06464", table: 1, axis: mixer, kind: controlled, controlled: true, params: 1.3e9, what: "S-NIAH zero-shot for 1.3B linear RNNs (Mamba2, DeltaNet, Gated DeltaNet, hybrids)"}
+- {paper: "2412.06464", table: 2, axis: mixer, kind: controlled, controlled: true, what: "Language modeling (wiki ppl, lambada ppl) + zero-shot commonsense for Transformer++ / RetNet / HGRN2 / Mamba / Mamba2 / DeltaNet / Gated DeltaNet and hybrids at 400M and 1.3B (same 15B/100B tokens)"}
+- {paper: "2412.06464", table: 3, axis: mixer, kind: controlled, controlled: true, what: "Recall-world retrieval tasks (SWDE, SQuAD, FDA, TriviaQA, NQ, DROP) truncated to 2K"}
+- {paper: "2412.06464", table: 4, axis: mixer, kind: controlled, controlled: true, what: "LongBench 14 tasks for same models"}
+- {paper: "2412.06464", table: 5, axis: mixer, kind: ablation, controlled: true, what: "Gated DeltaNet block ablations (gate, conv, norm, head dim) avg ppl / acc"}
+- {paper: "2510.26692", table: 0, axis: mixer, kind: sweep, controlled: true, what: "Hybrid ratio KDA:MLA ablation (0:1..7:1) + components (output gate, conv) train/val perplexity"}
+- {paper: "2510.26692", table: 1, axis: mixer, kind: recipe, controlled: false, what: "Scaling-law configs (layers, d, active/total params, tokens, lr)"}
+- {paper: "2510.26692", table: 2, axis: mixer, kind: controlled, controlled: true, what: "Kimi Linear (KDA:MLA 3:1) vs full-attention MLA vs hybrid GDN baseline, same pretraining recipe (1.4T tokens): per benchmark"}
+- {paper: "2510.26692", table: 3, axis: mixer, kind: controlled, controlled: true, what: "Same three models after identical SFT"}
+- {paper: "2501.08313", table: 0, axis: mixer, kind: recipe, controlled: false, what: "Params and FLOPs per architecture (softmax, lightning, hybrid) for scaling laws"}
+- {paper: "2501.08313", table: 1, axis: mixer, kind: scaling_fit, controlled: true, what: "Scaling laws loss / N_opt / D_opt vs compute for softmax, lightning, hybrid-lightning"}
+- {paper: "2501.08313", table: 2, axis: mixer, kind: controlled, controlled: true, params: 1e9, what: "1B hybrid-linear models: CSR avg, NIAH, SCROLLS"}
+- {paper: "2501.08313", table: 3, axis: mixer, kind: controlled, controlled: true, what: "Hybrid-lightning vs hybrid-window (SWA) models"}
+- {paper: "2501.08313", table: 4, axis: mixer, kind: ablation, controlled: true, what: "Module ablations (postnorm/prenorm, attention type, MoE) at large scale: BBH, DROP, MMLU, CMMLU, MATH, HumanEval, NIAH"}
+- {paper: "2403.19887", table: 3, axis: mixer, kind: controlled, controlled: true, what: "Attention vs Mamba vs Attention-Mamba hybrids (1:3, 1:7) 1.3B 250B tokens: academic benchmarks + log-prob"}
+- {paper: "2403.19887", table: 4, axis: mixer, kind: controlled, controlled: true, params: 7e9, what: "7B pure Attention vs pure Mamba vs Attention-Mamba hybrid (no MoE), 50B tokens"}
+- {paper: "2403.19887", table: 5, axis: mixer, kind: controlled, controlled: true, what: "Datasets where pure Mamba fails (IMDB, QuAC, NarrativeQA format adherence) vs hybrid"}
+- {paper: "2403.19887", table: 6, axis: moe, kind: controlled, controlled: true, what: "MoE improves the Attention-Mamba hybrid (same active compute)"}
+- {paper: "2403.19887", table: 7, axis: attention, kind: controlled, controlled: true, what: "Jamba with vs without explicit positional encoding (RoPE)"}
+- {paper: "2403.19887", table: 0, axis: mixer, kind: comparison, controlled: false, what: "Total/active params and KV cache at 256K for Jamba vs Llama-2, Mistral, Mixtral"}
+- {paper: "2507.06457", table: 1, axis: mixer, kind: controlled, controlled: true, params: 3.4e8, what: "340M: best hybrid ratio per linear-attention variant vs Transformer, zero-shot"}
+- {paper: "2507.06457", table: 2, axis: mixer, kind: controlled, controlled: true, params: 1.3e9, what: "1.3B: best hybrid ratio per linear-attention variant vs Transformer"}
+- {paper: "2507.06457", table: 3, axis: mixer, kind: recipe, controlled: false, what: "Per-token forward FLOPs per linear attention mixer"}
+- {paper: "2507.06457", table: 4, axis: mixer, kind: controlled, controlled: true, what: "Best RULER result per linear-attention family"}
+- {paper: "2507.06457", table: 5, axis: mixer, kind: sweep, controlled: true, what: "Language modeling vs linear:full ratio per variant (avg over 340M and 1.3B)"}
+- {paper: "2507.06457", table: 6, axis: mixer, kind: sweep, controlled: true, what: "Recall vs linear:full ratio per variant"}
+- {paper: "2404.05892", table: 3, axis: mixer, kind: comparison, controlled: false, what: "RWKV-5/6 vs Transformers/Mamba on English benchmarks (lambada, hellaswag, piqa, arc, ...) by size"}
+- {paper: "2404.05892", table: 19, axis: mixer, kind: ablation, controlled: true, what: "RWKV Eagle/Finch component ablations"}
+- {paper: "2307.08621", table: 2, axis: mixer, kind: controlled, controlled: true, params: 6.7e9, what: "Transformer vs RetNet 6.7B zero/few-shot"}
+- {paper: "2307.08621", table: 3, axis: mixer, kind: throughput, controlled: true, what: "Training memory and throughput Transformer / +FlashAttn / RetNet"}
+- {paper: "2307.08621", table: 4, axis: mixer, kind: controlled, controlled: true, what: "Perplexity RetNet vs Transformer and other efficient architectures (RWKV, H3, Hyena, Linear Transformer)"}
+- {paper: "2307.08621", table: 5, axis: mixer, kind: ablation, controlled: true, what: "RetNet component ablations (swish gate, group norm, decay, multi-scale, head dim)"}
+- {paper: "2411.13676", table: 9, axis: mixer, kind: ablation, controlled: true, what: "Hymba design ablations (parallel attention+SSM heads, meta tokens, SWA/global mix, KV sharing): commonsense + recall + throughput"}
+- {paper: "2411.13676", table: 10, axis: mixer, kind: recipe, controlled: false, what: "Hymba architecture details by size"}
+- {paper: "2507.22448", table: 5, axis: data, kind: recipe, controlled: false, what: "Falcon-H1 data mixtures per model size (start/end of training)"}
+- {paper: "2507.22448", table: 7, axis: shape, kind: recipe, controlled: false, what: "Falcon-H1 base model shapes and muP multipliers"}
+- {paper: "2507.22448", table: 10, axis: posttrain, kind: recipe, controlled: false, what: "Falcon-H1 SFT hyperparameters"}
+- {paper: "2507.22448", table: 11, axis: posttrain, kind: recipe, controlled: false, what: "Falcon-H1 DPO hyperparameters"}
+- {paper: "2507.22448", table: 12, axis: eval_protocol, kind: recipe, controlled: false, what: "Evaluation settings and benchmark sources for base models (harness, shots)"}
+- {paper: "2507.22448", table: 13, axis: model_eval, kind: comparison, controlled: false, what: "0.5B+ base models comparison (Falcon-H1 vs Qwen, Gemma, Llama ...) same harness"}
+- {paper: "2507.22448", table: 14, axis: model_eval, kind: comparison, controlled: false, what: "1B+ base models comparison, same harness"}
+- {paper: "2507.22448", table: 15, axis: model_eval, kind: comparison, controlled: false, what: "3B+ base models comparison, same harness"}
+- {paper: "2507.22448", table: 16, axis: model_eval, kind: comparison, controlled: false, what: "7B+ base models comparison, same harness"}
+- {paper: "2507.22448", table: 17, axis: model_eval, kind: comparison, controlled: false, what: "34B+ base models comparison, same harness"}
+- {paper: "2507.22448", table: 18, axis: eval_protocol, kind: recipe, controlled: false, what: "Evaluation settings for instruct models"}
+- {paper: "2507.22448", table: 19, axis: model_eval, kind: comparison, controlled: false, what: "0.5B+ instruct models comparison"}
+- {paper: "2507.22448", table: 20, axis: model_eval, kind: comparison, controlled: false, what: "1B+ instruct models comparison"}
+- {paper: "2507.22448", table: 21, axis: model_eval, kind: comparison, controlled: false, what: "3B+ instruct models comparison"}
+- {paper: "2507.22448", table: 22, axis: model_eval, kind: comparison, controlled: false, what: "7B+ instruct models comparison"}
+- {paper: "2507.22448", table: 23, axis: model_eval, kind: comparison, controlled: false, what: "34B instruct models comparison"}
+- {paper: "2507.22448", table: 24, axis: long_context, kind: comparison, controlled: false, what: "HELMET long-context by sequence length"}
+- {paper: "2312.04927", table: 0, axis: mixer, kind: controlled, controlled: true, tokens: 10e9, what: "Pile perplexity after 10B tokens: attention vs gated convolutions (Hyena, H3, RWKV, RetNet, BaseConv) at 70M-355M; split into associative-recall vs other tokens"}
+- {paper: "2312.04927", table: 4, axis: mixer, kind: controlled, controlled: true, tokens: 50e9, what: "1.4B-scale Pile perplexity attention vs gated convolutions, 50B tokens"}
+- {paper: "2402.18668", table: 0, axis: mixer, kind: controlled, controlled: true, what: "Based (linear attn + SWA) vs Transformer++, Mamba, GLA, ... on Pile 10-50B tokens: ppl + recall-intensive tasks"}
+- {paper: "2402.18668", table: 1, axis: mixer, kind: controlled, controlled: true, what: "Downstream evaluation of the same models (LM-eval)"}
+- {paper: "2402.18668", table: 5, axis: mixer, kind: ablation, controlled: true, params: 3.62e8, what: "Based ablations (feature map, feature dim, window size, conv) 362M 10B tokens"}
+- {paper: "2410.05258", table: 0, axis: attention, kind: comparison, controlled: false, what: "Diff Transformer 3B vs well-trained Transformer LMs (lm-eval-harness)"}
+- {paper: "2410.05258", table: 1, axis: attention, kind: controlled, controlled: true, what: "Multi-needle retrieval at 4K: Diff Transformer vs Transformer"}
+- {paper: "2410.05258", table: 7, axis: attention, kind: ablation, controlled: true, what: "Ablations 1.4B models: validation loss and fine-grained loss (AR-hit / others)"}
+- {paper: "2410.05258", table: 8, axis: attention, kind: throughput, controlled: true, what: "Throughput tokens/s Diff Transformer vs Transformer"}
+- {paper: "2505.06708", table: 0, axis: attention, kind: controlled, controlled: true, tokens: 400e9, what: "Gating variants (position, granularity, head-specific, multiplicative/additive, activation) in 15A2B MoE trained on 400B tokens: ppl, MMLU, GSM8K, HumanEval, C-Eval, CMMLU"}
+- {paper: "2505.06708", table: 1, axis: attention, kind: controlled, controlled: true, what: "Gated attention (SDPA sigmoid gate) vs baseline across learning rates, batch sizes and 1.7B dense configs"}
+- {paper: "2505.06708", table: 4, axis: long_context, kind: controlled, controlled: true, what: "Gated vs baseline across sequence lengths incl. YaRN extension (RULER)"}
+- {paper: "2402.14905", table: 0, axis: shape, kind: ablation, controlled: true, what: "Input-output embedding sharing ablation, 30-layer d512 (125M scale)"}
+- {paper: "2402.14905", table: 1, axis: looping, kind: ablation, controlled: true, what: "Layer-sharing strategies (immediate block-wise repeat, repeat-all, reverse) on zero-shot commonsense"}
+- {paper: "2402.14905", table: 6, axis: looping, kind: throughput, controlled: true, what: "Latency MobileLLM-125M (30 layers) vs LS (2x30 shared adjacent) vs 60 non-shared layers on iPhone"}
+- {paper: "2402.14905", table: 8, axis: shape, kind: recipe, controlled: false, what: "MobileLLM architecture specs per size (layers, heads, kv heads, emb dim, hidden dim)"}
+- {paper: "2402.14905", table: 9, axis: shape, kind: ablation, controlled: true, what: "Impact of each design choice (SwiGLU, deep-thin, embedding share, GQA, layer share) on zero-shot accuracy"}
+- {paper: "2402.14905", table: 10, axis: shape, kind: sweep, controlled: true, what: "Depth vs width at fixed params (125M and 350M): zero-shot commonsense; deeper-thinner wins for small models"}
+- {paper: "2402.14905", table: 11, axis: shape, kind: sweep, controlled: true, what: "Depth vs width on TriviaQA and RACE"}
+- {paper: "2402.14905", table: 12, axis: attention, kind: sweep, controlled: true, what: "Number of attention heads and KV heads ablation (125M/350M)"}
+- {paper: "2402.14905", table: 13, axis: looping, kind: sweep, controlled: true, what: "Layer repetition count ablation"}
+- {paper: "2402.14905", table: 14, axis: quant, kind: controlled, controlled: true, what: "W8A8 PTQ of MobileLLM: zero-shot accuracy before/after"}
+- {paper: "2402.14905", table: 15, axis: distill, kind: controlled, controlled: true, what: "Knowledge distillation from LLaMA-v2 7B soft labels vs plain CE"}
+- {paper: "2502.06857", table: 0, axis: shape, kind: scaling_fit, controlled: true, what: "Gemstones: variability of scaling-law exponent fits under resampling (width x depth suite)"}
+- {paper: "2510.18245", table: 0, axis: shape, kind: controlled, controlled: true, what: "Conditional scaling law: Panda-1B/Surefire-1B/Panda-3B (searched shapes) vs LLaMA-3.2 shape trained on same data"}
+- {paper: "2510.18245", table: 3, axis: shape, kind: sweep, controlled: true, what: "All trained architectures (layers, d_model, d_ff ratio, heads, kv heads, non-embedding params) of the >200-model sweep"}
+- {paper: "2510.18245", table: 4, axis: shape, kind: recipe, controlled: false, what: "Training hyper-parameters of the sweep"}
+- {paper: "2510.18245", table: 5, axis: shape, kind: throughput, controlled: true, what: "Inference throughput (tokens/s) LLaMA-3.2-1B/3B vs Surefire shapes"}
+- {paper: "2510.18245", table: 8, axis: shape, kind: controlled, controlled: true, what: "Detailed downstream results 1B models (9 tasks)"}
+- {paper: "2510.18245", table: 9, axis: shape, kind: controlled, controlled: true, what: "Detailed downstream results 3B models (9 tasks)"}
+# ------------------------------------------------------------------ scaling laws / data / recipe
+- {paper: "2001.08361", table: 0, axis: scaling, kind: recipe, controlled: false, what: "Kaplan: parameter count and forward FLOPs per op of a Transformer (6N rule derivation)"}
+- {paper: "2001.08361", table: 1, axis: scaling, kind: scaling_fit, controlled: true, what: "Kaplan fit L(N, D) constants (alpha_N, alpha_D, N_c, D_c)"}
+- {paper: "2001.08361", table: 2, axis: scaling, kind: scaling_fit, controlled: true, what: "Kaplan fit L(N, S) constants"}
+- {paper: "2203.15556", table: 1, axis: scaling, kind: scaling_fit, controlled: true, what: "Chinchilla: compute-optimal exponents a (params) and b (tokens) from three approaches + Kaplan"}
+- {paper: "2203.15556", table: 3, axis: shape, kind: recipe, controlled: false, what: "Chinchilla 70B architecture (layers, heads, kv size, d_model, lr, batch)"}
+- {paper: "2203.15556", table: 5, axis: model_eval, kind: comparison, controlled: false, what: "MMLU 5-shot: Chinchilla vs Gopher, GPT-3, human"}
+- {paper: "2203.15556", table: 14, axis: scaling, kind: scaling_fit, controlled: true, what: "Estimated optimal FLOPs and tokens per model size"}
+- {paper: "2203.15556", table: 16, axis: model_eval, kind: comparison, controlled: false, what: "Pile bits-per-byte per subset: Chinchilla vs Gopher vs Jurassic-1"}
+- {paper: "2203.15556", table: 20, axis: scaling, kind: sweep, controlled: true, what: "All Chinchilla-study model configs (d_model, ffw size, kv size, heads, layers, params)"}
+- {paper: "2406.19146", table: 0, axis: scaling, kind: scaling_fit, controlled: true, what: "Porian: sources of Kaplan vs Chinchilla discrepancy (last layer FLOPs, warmup, optimizer tuning) and resulting exponents"}
+- {paper: "2406.19146", table: 3, axis: optimizer, kind: recipe, controlled: false, what: "Tuned lr / batch per model size from fitted law"}
+- {paper: "2406.19146", table: 4, axis: optimizer, kind: ablation, controlled: true, what: "Warmup duration ablation"}
+- {paper: "2406.19146", table: 5, axis: optimizer, kind: ablation, controlled: true, what: "Final lr value ablation (0.1%-10% of peak)"}
+- {paper: "2406.19146", table: 6, axis: optimizer, kind: sweep, controlled: true, what: "Validation loss vs lr and batch size, 901M on 14B tokens"}
+- {paper: "2305.16264", table: 0, axis: data, kind: scaling_fit, controlled: true, what: "Data-constrained scaling law fits (repeated epochs, decay constants R_D*, R_N*)"}
+- {paper: "2305.16264", table: 3, axis: data, kind: sweep, controlled: true, what: "2.8B on C4, 55B total tokens with 1-? epochs of repeated data: downstream (normalized 0-5 shot)"}
+- {paper: "2305.16264", table: 7, axis: data, kind: sweep, controlled: true, what: "8.7B on C4 repeated data 178B tokens vs data-constrained compute-optimal 6.3B"}
+- {paper: "2305.16264", table: 9, axis: data, kind: sweep, controlled: true, what: "Code augmentation (Python fraction) for 4.2B models"}
+- {paper: "2305.16264", table: 12, axis: data, kind: sweep, controlled: true, what: "Perplexity filtering percentile vs downstream"}
+- {paper: "2406.11794", table: 1, axis: data, kind: controlled, controlled: true, what: "DCLM 7B-1x: RefinedWeb vs RedPajama vs Dolma vs C4 ... same model/tokens: CORE / MMLU / EXTENDED"}
+- {paper: "2406.11794", table: 3, axis: data, kind: controlled, controlled: true, what: "Quality filter comparison at 1B-1x (fastText OH-2.5+ELI5, PageRank, AskLLM, perplexity ...)"}
+- {paper: "2406.11794", table: 4, axis: data, kind: ablation, controlled: true, what: "fastText positive data and threshold ablations at 7B-1x"}
+- {paper: "2406.11794", table: 7, axis: model_eval, kind: comparison, controlled: false, what: "DCLM-7B vs other 7-8B models (tokens, open data, CORE, MMLU, EXTENDED)"}
+- {paper: "2406.11794", table: 9, axis: shape, kind: recipe, controlled: false, what: "DCLM scales: layers, heads, d_model, head dim, tokens per scale"}
+- {paper: "2406.11794", table: 10, axis: optimizer, kind: sweep, controlled: true, what: "LR and weight decay sweep at 7B-1x"}
+- {paper: "2406.11794", table: 11, axis: data, kind: sweep, controlled: true, what: "Dataset rankings stable across 5 hyperparameter settings (1B-1x)"}
+- {paper: "2406.11794", table: 26, axis: optimizer, kind: recipe, controlled: false, what: "Hyper-parameters of the DCLM-7B 2.5T large-scale run"}
+- {paper: "2406.11794", table: 30, axis: optimizer, kind: recipe, controlled: false, what: "Hyper-parameters of the 1.4B large-scale run"}
+- {paper: "2406.17557", table: 6, axis: data, kind: controlled, controlled: true, what: "Paloma per-domain perplexity: FineWeb vs FineWeb-Edu trained models"}
+- {paper: "2411.04330", table: 1, axis: quant, kind: scaling_fit, controlled: true, what: "Precision-aware scaling law fitted constants (training precision, PTQ degradation vs tokens/param)"}
+- {paper: "2405.10938", table: 1, axis: scaling, kind: comparison, controlled: false, what: "Observational scaling: metadata (params, tokens, FLOPs) + base evals for ~77 base models"}
+- {paper: "2405.10938", table: 2, axis: scaling, kind: comparison, controlled: false, what: "Metadata + evals for instruction-tuned models"}
+- {paper: "2412.04315", table: 0, axis: scaling, kind: recipe, controlled: false, what: "Densing law: hyper-parameters of small models used for loss estimation"}
+- {paper: "2504.11393", table: 1, axis: data, kind: recipe, controlled: false, what: "DataDecide model ladder (sizes 4M-1B, layers, d, heads, lr, batch, tokens)"}
+- {paper: "2504.11393", table: 3, axis: data, kind: scaling_fit, controlled: true, what: "Prediction error for 1B targets per scaling-law setup"}
+- {paper: "2412.04403", table: 0, axis: scaling, kind: recipe, controlled: false, what: "OLMo model ladder setup (190M-1.3B ladder, 7B-4T and 13B-5T targets)"}
+- {paper: "2412.04403", table: 4, axis: scaling, kind: scaling_fit, controlled: true, what: "Fitted task-loss and accuracy link function parameters per task"}
+- {paper: "2412.04403", table: 5, axis: scaling, kind: scaling_fit, controlled: true, what: "Prediction errors for 7B-4T and 13B-5T targets per task"}
+# ------------------------------------------------------------------ MTP / speculative
+- {paper: "2404.19737", table: 0, axis: mtp, kind: controlled, controlled: true, params: 7e9, what: "Multi-token prediction n=1/2/4/6/8 heads, 7B models trained on code (200B / 1T tokens) and bytes: MBPP / HumanEval pass@k"}
+- {paper: "2404.19737", table: 1, axis: mtp, kind: throughput, controlled: true, what: "Self-speculative decoding speedups with MTP heads (wikipedia, books, code)"}
+- {paper: "2404.19737", table: 3, axis: mtp, kind: ablation, controlled: true, what: "Alternative MTP head architectures (linear, causal, anticausal)"}
+- {paper: "2404.19737", table: 4, axis: mtp, kind: throughput, controlled: true, what: "Training time of MTP vs next-token prediction"}
+- {paper: "2404.19737", table: 5, axis: mtp, kind: controlled, controlled: true, what: "Finetuning Llama 2 with 4-token prediction: no significant gain"}
+- {paper: "2404.19737", table: 6, axis: mtp, kind: sweep, controlled: true, what: "Scaling model size 0.3B-13B with n=1,2,4 heads: MBPP/HumanEval"}
+- {paper: "2404.19737", table: 12, axis: mtp, kind: recipe, controlled: false, what: "All training hyperparameters"}
+- {paper: "2404.19737", table: 13, axis: mtp, kind: recipe, controlled: false, what: "Model architectures for scaling analyses"}
+- {paper: "2401.10774", table: 0, axis: speculative, kind: throughput, controlled: true, what: "Medusa-2 speedup, overhead and quality per model (Vicuna 7B/13B/33B, Zephyr)"}
+- {paper: "2401.10774", table: 6, axis: hardware, kind: throughput, controlled: true, what: "TFLOP/s and operational intensity of linear layers, Llama 33B, A100 80GB PCIe"}
+- {paper: "2401.15077", table: 0, axis: speculative, kind: throughput, controlled: true, what: "EAGLE speedup and acceptance length on HumanEval/GSM8K/Alpaca, T=0/1, Vicuna and LLaMA2-Chat 7-70B"}
+- {paper: "2401.15077", table: 3, axis: speculative, kind: throughput, controlled: true, what: "EAGLE + gpt-fast generation speed tokens/s LLaMA2-Chat 7B"}
+- {paper: "2503.01840", table: 0, axis: speculative, kind: throughput, controlled: true, what: "EAGLE-3 vs EAGLE-2/Medusa/HASS speedups and acceptance length on MT-bench/HumanEval/GSM8K/Alpaca/CNN-DM (Vicuna, LLaMA 3.1/3.3, DeepSeek-R1-distill)"}
+- {paper: "2503.01840", table: 2, axis: speculative, kind: throughput, controlled: true, what: "Throughput gain vs batch size, H100, SGLang, LLaMA-3.1-8B"}
+- {paper: "2503.01840", table: 4, axis: speculative, kind: throughput, controlled: true, what: "Throughput gain vs batch size, A100, vLLM, LLaMA-3.1-8B"}
+# ------------------------------------------------------------------ quantization
+- {paper: "2210.17323", table: 1, axis: quant, kind: sweep, controlled: true, higher_is_better: false, what: "OPT 125M-175B WikiText2 ppl: fp16 vs RTN vs GPTQ at 4 / 3 bit (per-row)"}
+- {paper: "2210.17323", table: 2, axis: quant, kind: sweep, controlled: true, higher_is_better: false, what: "BLOOM 560M-176B WikiText2 ppl: fp16 vs RTN vs GPTQ 4 / 3 bit"}
+- {paper: "2210.17323", table: 3, axis: quant, kind: sweep, controlled: true, what: "OPT-175B / BLOOM-176B summary incl. grouping g1024 / g128 and 3-bit"}
+- {paper: "2210.17323", table: 4, axis: quant, kind: throughput, controlled: true, what: "Per-token latency batch 1, OPT-175B fp16 (A100/A6000 multi-GPU) vs 3-bit GPTQ kernels"}
+- {paper: "2210.17323", table: 5, axis: quant, kind: sweep, controlled: true, higher_is_better: false, what: "2-bit GPTQ with varying group size, WikiText2 ppl"}
+- {paper: "2210.17323", table: 11, axis: quant, kind: sweep, controlled: true, what: "OPT LAMBADA accuracy fp16 / RTN / GPTQ 4 / 3 bit"}
+- {paper: "2306.00978", table: 3, axis: quant, kind: sweep, controlled: true, higher_is_better: false, what: "AWQ vs RTN vs GPTQ(-R) INT3/INT4 g128 on Llama-1/2 7B-70B WikiText2 ppl"}
+- {paper: "2306.00978", table: 4, axis: quant, kind: controlled, controlled: true, higher_is_better: false, what: "AWQ on Mistral-7B-Instruct-v0.2 and Mixtral-8x7B-Instruct ppl"}
+- {paper: "2306.00978", table: 7, axis: quant, kind: controlled, controlled: true, what: "INT4-g128 CodeLlama-7B MBPP and Llama-2 7/13/70B GSM8K: fp16 vs RTN vs GPTQ vs AWQ"}
+- {paper: "2306.00978", table: 8, axis: quant, kind: controlled, controlled: true, higher_is_better: false, what: "INT2-g64 AWQ+GPTQ combination"}
+- {paper: "2402.04396", table: 1, axis: quant, kind: sweep, controlled: true, higher_is_better: false, what: "QuIP# 2/3/4 bit vs AQLM, OmniQuant, AWQ: Llama 1/2 7-70B Wikitext2 / C4 ppl ctx 2048"}
+- {paper: "2402.04396", table: 2, axis: quant, kind: sweep, controlled: true, what: "Zero-shot accuracy Llama 2 quantized (QuIP# 2-4 bit vs AQLM)"}
+- {paper: "2402.04396", table: 4, axis: quant, kind: throughput, controlled: true, what: "QuIP# decode throughput tokens/s on RTX 4090 (FlashAttention Llama) per model/bits"}
+- {paper: "2402.04396", table: 5, axis: quant, kind: throughput, controlled: true, what: "QuIP# vs AQLM vs FP16 throughput RTX 4090 (HF Llama)"}
+- {paper: "2401.06118", table: 0, axis: quant, kind: sweep, controlled: true, what: "AQLM vs QuIP#/QuIP/SpQR/GPTQ at 2-2.8 bit: Llama 2 7-70B Wiki2/C4 ppl + zero-shot accuracy"}
+- {paper: "2401.06118", table: 1, axis: quant, kind: sweep, controlled: true, what: "Same at 3-3.1 bit"}
+- {paper: "2401.06118", table: 4, axis: quant, kind: throughput, controlled: true, what: "AQLM matvec speed vs FP16 (gate_proj) on GPU/CPU"}
+- {paper: "2401.06118", table: 9, axis: quant, kind: sweep, controlled: true, what: "Llama 2 at 4+ bits"}
+- {paper: "2401.06118", table: 14, axis: quant, kind: controlled, controlled: true, what: "Llama 2 2-2.1 bit: MMLU and GSM8K after quantization (end-to-end FT marked)"}
+- {paper: "2306.03078", table: 0, axis: quant, kind: throughput, controlled: true, what: "SpQR inference speed tokens/s vs fp16 on A100"}
+- {paper: "2306.03078", table: 2, axis: quant, kind: comparison, controlled: true, what: "Best LLaMA choice per memory budget (size x bits)"}
+- {paper: "2208.07339", table: 0, axis: quant, kind: sweep, controlled: true, higher_is_better: false, what: "C4 ppl 125M-13B: 32-bit / int8 absmax / zeropoint / vector-wise / LLM.int8() decomposition"}
+- {paper: "2208.07339", table: 4, axis: quant, kind: throughput, controlled: true, what: "int8 matmul speedups vs fp16 for GPT-3 sized FFN layers"}
+- {paper: "2211.10438", table: 2, axis: quant, kind: controlled, controlled: true, what: "W8A8 OPT-175B accuracy: fp16 vs W8A8 naive, ZeroQuant, LLM.int8, Outlier suppression, SmoothQuant O1-O3"}
+- {paper: "2211.10438", table: 6, axis: quant, kind: controlled, controlled: true, higher_is_better: false, what: "W8A8 SmoothQuant Llama-2 / Falcon / Mistral / Mixtral WikiText2 ppl"}
+- {paper: "2211.10438", table: 10, axis: quant, kind: throughput, controlled: true, what: "GPU latency of quantization schemes (per-token/tensor, dynamic/static)"}
+- {paper: "2404.14047", table: 0, axis: quant, kind: sweep, controlled: true, what: "LLaMA3-8B PTQ methods x bit-widths (W/A/G): ppl + zero-shot (1/2)"}
+- {paper: "2404.14047", table: 1, axis: quant, kind: sweep, controlled: true, what: "LLaMA3-70B PTQ methods x bit-widths (1/2)"}
+- {paper: "2404.14047", table: 2, axis: quant, kind: sweep, controlled: true, what: "LLaMA3-8B PTQ (2/2): MMLU etc."}
+- {paper: "2404.14047", table: 3, axis: quant, kind: sweep, controlled: true, what: "LLaMA3-70B PTQ (2/2)"}
+- {paper: "2404.14047", table: 4, axis: quant, kind: sweep, controlled: true, higher_is_better: false, what: "LLaMA1/2-7B PTQ ppl for comparison (LLaMA3 degrades more)"}
+- {paper: "2404.14047", table: 5, axis: quant, kind: throughput, controlled: true, what: "GPU memory, quantization time and latency per PTQ method, LLaMA2-7B / LLaMA3-8B"}
+- {paper: "2402.17764", table: 0, axis: quant, kind: controlled, controlled: true, what: "BitNet b1.58 vs LLaMA (fp16) same data/tokens 700M-3.9B: ppl, memory, latency"}
+- {paper: "2402.17764", table: 1, axis: quant, kind: controlled, controlled: true, what: "BitNet b1.58 vs LLaMA zero-shot accuracy"}
+- {paper: "2402.17764", table: 2, axis: quant, kind: throughput, controlled: true, what: "Throughput BitNet b1.58 70B vs LLaMA 70B"}
+- {paper: "2402.17764", table: 3, axis: quant, kind: controlled, controlled: true, what: "BitNet b1.58 3B vs StableLM-3B both 2T tokens"}
+- {paper: "2504.12285", table: 0, axis: quant, kind: comparison, controlled: false, what: "BitNet b1.58 2B4T vs 1-2B full-precision LLMs: memory, latency (CPU), energy + benchmarks"}
+- {paper: "2504.12285", table: 1, axis: quant, kind: controlled, controlled: true, what: "BitNet 2B vs Qwen2.5-1.5B bf16 vs INT4 GPTQ / AWQ: memory + benchmark avg"}
+- {paper: "2404.00456", table: 0, axis: quant, kind: controlled, controlled: true, higher_is_better: false, what: "4-bit W4A4KV4 Llama-2 7-70B WikiText2 ppl: SmoothQuant, OmniQuant, QUIK, QuaRot"}
+- {paper: "2404.00456", table: 1, axis: quant, kind: controlled, controlled: true, what: "Zero-shot accuracy Llama-2 with A4W4KV4 QuaRot"}
+- {paper: "2404.00456", table: 5, axis: quant, kind: sweep, controlled: true, higher_is_better: false, what: "KV cache precision sweep with QuaRot (ppl)"}
+- {paper: "2404.00456", table: 6, axis: quant, kind: sweep, controlled: true, higher_is_better: false, what: "Weight-only quantization (asym per-column) Llama-2 ppl incl. RTN/GPTQ 4/3/2 bit"}
+- {paper: "2404.00456", table: 10, axis: quant, kind: controlled, controlled: true, higher_is_better: false, what: "Llama-3 8B/70B 4-bit QuaRot ppl"}
+- {paper: "2404.00456", table: 13, axis: quant, kind: throughput, controlled: true, what: "4-bit linear layer performance with/without online Hadamard on RTX 3090"}
+- {paper: "2404.00456", table: 15, axis: quant, kind: throughput, controlled: true, what: "Prefill speedup per block over FP16 on RTX 3090"}
+- {paper: "2405.16406", table: 0, axis: quant, kind: sweep, controlled: true, what: "SpinQuant vs SmoothQuant/OmniQuant/QuaRot W4A8/W4A4/W4A4KV4: WikiText2 ppl + 8 zero-shot avg on LLaMA-2/3, Mistral"}
+- {paper: "2405.16406", table: 16, axis: quant, kind: controlled, controlled: true, what: "SpinQuant 4-bit weight-only comparison"}
+- {paper: "2405.16406", table: 13, axis: quant, kind: throughput, controlled: true, what: "LLaMA-3 70B end-to-end speed (TTFT, time per token) on H100 with SpinQuant"}
+- {paper: "2411.17691", table: 0, axis: quant, kind: scaling_fit, controlled: true, what: "Predicted training tokens needed to reach given quantization-induced degradation per model size (low-bit favors undertrained)"}
+- {paper: "2502.02631", table: 1, axis: quant, kind: controlled, controlled: true, what: "1 / 1.58 / 2-bit QAT and PTQ methods on LLaMA-3 8B (ParetoQ vs LLM-QAT, EfficientQAT, GPTQ, AWQ, SpinQuant)"}
+- {paper: "2502.02631", table: 2, axis: quant, kind: controlled, controlled: true, what: "ParetoQ ternary vs ternary QAT methods (BitNet, Spectra, TernaryLLM)"}
+- {paper: "2502.02631", table: 3, axis: quant, kind: sweep, controlled: true, what: "2-bit complete results"}
+- {paper: "2502.02631", table: 4, axis: quant, kind: sweep, controlled: true, what: "3-bit complete results"}
+# ------------------------------------------------------------------ tech-report ablations / comparisons / post-training
+- {paper: "2412.19437", table: 0, axis: compute_cost, kind: recipe, controlled: false, what: "DeepSeek-V3 training cost in H800 GPU hours (pretrain 2664K, context ext 119K, post 5K) at $2/h"}
+- {paper: "2412.19437", table: 2, axis: model_eval, kind: comparison, controlled: false, what: "DeepSeek-V3-Base vs Qwen2.5-72B-Base, LLaMA-3.1-405B-Base, DeepSeek-V2-Base: same internal harness"}
+- {paper: "2412.19437", table: 3, axis: mtp, kind: controlled, controlled: true, what: "MTP ablation: small (15.7B total, 1.33T tok) and large (228.7B total, 540B tok) MoE baselines with vs without MTP (depth 1), MTP module dropped at inference"}
+- {paper: "2412.19437", table: 4, axis: moe, kind: controlled, controlled: true, what: "Auxiliary-loss-free balancing vs aux-loss balancing at small and large MoE scale"}
+- {paper: "2412.19437", table: 5, axis: model_eval, kind: comparison, controlled: false, what: "DeepSeek-V3 chat vs GPT-4o, Claude-3.5-Sonnet, Qwen2.5-72B-Inst, LLaMA-3.1-405B-Inst"}
+- {paper: "2412.19437", table: 8, axis: distill, kind: controlled, controlled: true, what: "Contribution of distillation from DeepSeek-R1 into DeepSeek-V2.5 baseline: LiveCodeBench / MATH-500 accuracy and response length"}
+- {paper: "2501.12948", table: 2, axis: posttrain, kind: sweep, controlled: true, what: "DeepSeek-R1 per pipeline stage (R1-Zero, Dev1 cold-start SFT, Dev2 reasoning RL, Dev3 rejection-sampling SFT, final RL): benchmarks"}
+- {paper: "2501.12948", table: 5, axis: distill, kind: recipe, controlled: false, what: "R1 distilled models: base model and initial learning rate"}
+- {paper: "2501.12948", table: 6, axis: compute_cost, kind: recipe, controlled: false, what: "DeepSeek-R1 training cost in H800 GPU hours"}
+- {paper: "2501.12948", table: 11, axis: posttrain, kind: controlled, controlled: true, what: "DeepSeek-V3 (non-reasoning) vs DeepSeek-R1 on same base: per benchmark"}
+- {paper: "2501.12948", table: 14, axis: distill, kind: comparison, controlled: false, what: "R1-distilled Qwen/Llama models vs comparable models on reasoning benchmarks"}
+- {paper: "2501.12948", table: 15, axis: distill, kind: controlled, controlled: true, what: "Distillation vs large-scale RL on Qwen-32B-Base (DeepSeek-R1-Zero-Qwen-32B vs R1-Distill-Qwen-32B)"}
+- {paper: "2411.15124", table: 10, axis: posttrain, kind: recipe, controlled: false, what: "Tulu 3 SFT hyperparameters (8B / 70B)"}
+- {paper: "2411.15124", table: 14, axis: posttrain, kind: recipe, controlled: false, what: "Best preference dataset mixes for Tulu 3 8B / 70B DPO"}
+- {paper: "2411.15124", table: 15, axis: posttrain, kind: ablation, controlled: true, what: "Preference dataset mixing experiments (DPO)"}
+- {paper: "2411.15124", table: 17, axis: posttrain, kind: ablation, controlled: true, what: "DPO hyperparameters and algorithms (DPO, SimPO, length-normalized DPO, PPO) on UltraFeedback"}
+- {paper: "2411.15124", table: 18, axis: posttrain, kind: sweep, controlled: true, what: "DPO learning rate ablation for 70B, two preference mixes"}
+- {paper: "2411.15124", table: 19, axis: posttrain, kind: recipe, controlled: false, what: "PPO hyperparameters for general RM and RLVR (verifiable reward)"}
+- {paper: "2411.15124", table: 25, axis: eval_protocol, kind: controlled, controlled: true, what: "MMLU-Pro 0-shot CoT vs 5-shot Llama-3.1 prompt on instruct models (harness sensitivity)"}
+- {paper: "2411.15124", table: 26, axis: eval_protocol, kind: controlled, controlled: true, what: "GPQA prompt sensitivity (0-shot CoT vs Llama-3.1 prompt)"}
+- {paper: "2411.15124", table: 32, axis: posttrain, kind: recipe, controlled: false, what: "Hyperparameters for training Tulu 3 405B (SFT/DPO/RLVR)"}
+- {paper: "2411.15124", table: 33, axis: posttrain, kind: recipe, controlled: false, what: "Reward model training hyperparameters"}
+- {paper: "2411.15124", table: 43, axis: eval_protocol, kind: controlled, controlled: true, what: "5-shot no-CoT vs CoT final results (MMLU)"}
+- {paper: "2504.13837", table: 2, axis: posttrain, kind: controlled, controlled: true, what: "pass@1 and pass@256 for base vs RL algorithms (PPO, GRPO, Reinforce++, RLOO, ReMax, DAPO): RLVR raises pass@1 but not pass@k at large k"}
+- {paper: "2504.13837", table: 3, axis: posttrain, kind: sweep, controlled: true, what: "pass@1 / pass@256 across RL training steps"}
+- {paper: "2504.13837", table: 1, axis: posttrain, kind: controlled, controlled: true, what: "Solvable / unsolvable fraction of AIME24 (k=1024) and MATH500 (k=128) problems for base vs RL"}
+- {paper: "2408.00118", table: 0, axis: shape, kind: recipe, controlled: false, what: "Gemma 2 2B/9B/27B architecture (d_model, layers, heads, kv heads, head size, ffn, local/global alternation, window, softcaps)"}
+- {paper: "2408.00118", table: 1, axis: shape, kind: recipe, controlled: false, what: "Gemma 2 parameter counts (embedding vs non-embedding)"}
+- {paper: "2408.00118", table: 2, axis: hardware, kind: recipe, controlled: false, what: "Gemma 2 training infrastructure (TPUv4/v5e/v5p chips, sharding)"}
+- {paper: "2408.00118", table: 5, axis: distill, kind: controlled, controlled: true, tokens: 500e9, what: "2B trained on 500B tokens from scratch vs with distillation from a 7B teacher"}
+- {paper: "2408.00118", table: 6, axis: distill, kind: controlled, controlled: true, higher_is_better: false, what: "Validation perplexity with vs without distillation for 200M-1B students (7B teacher)"}
+- {paper: "2408.00118", table: 7, axis: attention, kind: controlled, controlled: true, what: "MHA vs GQA on a 9B model (avg of 4 benchmarks)"}
+- {paper: "2408.00118", table: 8, axis: shape, kind: controlled, controlled: true, what: "Wide vs deep 9B models (4 benchmarks)"}
+- {paper: "2408.00118", table: 9, axis: attention, kind: controlled, controlled: true, what: "Sliding window size changed at inference time for the 9B model"}
+- {paper: "2408.00118", table: 10, axis: eval_protocol, kind: controlled, controlled: true, what: "MMLU std over 12 formatting/evaluation combinations"}
+- {paper: "2408.00118", table: 12, axis: model_eval, kind: comparison, controlled: false, what: "Gemma 2 2B-27B vs open models on many benchmarks"}
+- {paper: "2408.00118", table: 16, axis: posttrain, kind: controlled, controlled: true, what: "Pre-trained vs instruction-tuned Gemma 2 on few-shot benchmarks"}
+- {paper: "2505.09388", table: 0, axis: shape, kind: recipe, controlled: false, what: "Qwen3 dense architectures (layers, heads Q/KV, tie, context)"}
+- {paper: "2505.09388", table: 1, axis: shape, kind: recipe, controlled: false, what: "Qwen3 MoE architectures (layers, heads, experts total/active, context)"}
+- {paper: "2505.09388", table: 2, axis: model_eval, kind: comparison, controlled: false, what: "Qwen3-235B-A22B-Base vs open baselines (same harness)"}
+- {paper: "2505.09388", table: 3, axis: model_eval, kind: comparison, controlled: false, what: "Qwen3-32B-Base vs baselines"}
+- {paper: "2505.09388", table: 5, axis: model_eval, kind: comparison, controlled: false, what: "Qwen3-8B-Base vs baselines"}
+- {paper: "2505.09388", table: 6, axis: model_eval, kind: comparison, controlled: false, what: "Qwen3-4B-Base vs baselines"}
+- {paper: "2505.09388", table: 7, axis: model_eval, kind: comparison, controlled: false, what: "Qwen3-1.7B/0.6B-Base vs baselines"}
+- {paper: "2505.09388", table: 20, axis: distill, kind: controlled, controlled: true, what: "RL vs on-policy distillation on Qwen3-8B (pass@1, pass@64 in parentheses, GPU hours)"}
+- {paper: "2505.09388", table: 21, axis: posttrain, kind: sweep, controlled: true, what: "Qwen3-32B after reasoning RL, thinking-mode fusion, general RL stages"}
+- {paper: "2505.09388", table: 22, axis: long_context, kind: comparison, controlled: false, what: "Qwen3 models on RULER by length"}
+- {paper: "2407.21783", table: 0, axis: shape, kind: recipe, controlled: false, what: "Llama 3.1 herd overview (sizes, finetuned, multilingual, long context, tool use, release)"}
+- {paper: "2407.21783", table: 2, axis: shape, kind: recipe, controlled: false, what: "Llama 3 key hyperparameters 8B/70B/405B (layers, d_model, ffn, heads, kv heads, peak lr, activation, vocab, RoPE theta)"}
+- {paper: "2407.21783", table: 3, axis: hardware, kind: recipe, controlled: false, what: "Llama 3 405B pretraining scaling configs and MFU per stage (GPUs, TP/CP/PP/DP, seq len, batch, tokens/batch, TFLOPs/GPU, BF16 MFU)"}
+- {paper: "2407.21783", table: 4, axis: hardware, kind: recipe, controlled: false, what: "Root-cause of interruptions during 54 days of 405B pretraining (GPU, HBM3, network ...)"}
+- {paper: "2407.21783", table: 5, axis: posttrain, kind: recipe, controlled: false, what: "Human preference data statistics"}
+- {paper: "2407.21783", table: 6, axis: posttrain, kind: recipe, controlled: false, what: "SFT data statistics by category"}
+- {paper: "2407.21783", table: 8, axis: model_eval, kind: comparison, controlled: false, what: "Pre-trained models on reading comprehension (95% CI)"}
+- {paper: "2407.21783", table: 9, axis: model_eval, kind: comparison, controlled: false, what: "Pre-trained models on commonsense (95% CI)"}
+- {paper: "2407.21783", table: 10, axis: model_eval, kind: comparison, controlled: false, what: "Pre-trained models on math and reasoning (95% CI)"}
+- {paper: "2407.21783", table: 11, axis: model_eval, kind: comparison, controlled: false, what: "Pre-trained models on general language tasks (MMLU, MMLU-Pro, AGIEval, BBH) (95% CI)"}
+- {paper: "2407.21783", table: 12, axis: long_context, kind: comparison, controlled: false, what: "Pre-trained models on long-context tasks (95% CI)"}
+- {paper: "2407.21783", table: 15, axis: model_eval, kind: comparison, controlled: false, what: "Post-trained code generation pass@1 (HumanEval, MBPP, +variants)"}
+- {paper: "2407.21783", table: 24, axis: quant, kind: controlled, controlled: true, what: "int8 quantization effect on Llama Guard 3 classification"}
+- {paper: "2501.00656", table: 0, axis: shape, kind: recipe, controlled: false, what: "OLMo family architecture evolution (norm, qk-norm, rope theta, z-loss, init, ...)"}
+- {paper: "2501.00656", table: 1, axis: tokenizer, kind: controlled, controlled: true, what: "OLMo 1 vs OLMo 2 tokenizer, 1B on 100B DCLM tokens"}
+- {paper: "2501.00656", table: 2, axis: optimizer, kind: recipe, controlled: false, what: "OLMo 2 hyperparameters (7B/13B/32B: lr, warmup, batch, tokens, schedule, weight decay, eps)"}
+- {paper: "2501.00656", table: 3, axis: data, kind: recipe, controlled: false, what: "OLMo 2 1124 pretraining mix composition (tokens, words, bytes, docs per source)"}
+- {paper: "2501.00656", table: 4, axis: data, kind: recipe, controlled: false, what: "Dolmino mid-training mix composition"}
+- {paper: "2501.00656", table: 5, axis: model_eval, kind: comparison, controlled: false, what: "OLMo 2 vs other base models on OLMES subset with approximate training FLOPs"}
+- {paper: "2501.00656", table: 8, axis: data, kind: controlled, controlled: true, what: "OLMo 2 at end of pretraining vs after mid-training (annealing on Dolmino)"}
+- {paper: "2501.00656", table: 10, axis: data, kind: controlled, controlled: true, what: "Mid-training mix comparisons (50B-token runs)"}
+- {paper: "2501.00656", table: 11, axis: data, kind: controlled, controlled: true, what: "Microanneal experiments for math (mixture ratio, data sources)"}
+- {paper: "2501.00656", table: 13, axis: optimizer, kind: controlled, controlled: true, what: "Model soup (average of 3 checkpoints) vs best single checkpoint after mid-training"}
+- {paper: "2501.00656", table: 15, axis: posttrain, kind: sweep, controlled: true, what: "OLMo 2 Instruct after SFT, DPO, RLVR stages"}
+- {paper: "2501.00656", table: 16, axis: posttrain, kind: recipe, controlled: false, what: "PPO/RLVR hyperparameters"}
+- {paper: "2501.00656", table: 18, axis: eval_protocol, kind: recipe, controlled: false, what: "OLMES benchmark details: split, instances, shots, formulation, normalization"}
+- {paper: "2504.03624", table: 0, axis: mixer, kind: recipe, controlled: false, what: "Nemotron-H 8B/47B/56B hybrid architectures (layers, Mamba-2/attention/FFN counts, dims)"}
+- {paper: "2504.03624", table: 4, axis: mixer, kind: controlled, controlled: true, what: "Nemotron-H-8B-Base hybrid vs Nemotron-T-8B-Base Transformer trained on exactly the same data, plus SoTA models"}
+- {paper: "2504.03624", table: 5, axis: distill, kind: controlled, controlled: true, what: "Pruned candidates (56B -> 47B) before and after lightweight distillation"}
+- {paper: "2504.03624", table: 8, axis: mixer, kind: controlled, controlled: true, what: "Transformer vs hybrid base models on selected tasks"}
+- {paper: "2504.03624", table: 9, axis: mixer, kind: controlled, controlled: true, what: "Instruction-tuned Transformer vs hybrid on alignment benchmarks"}
+- {paper: "2504.03624", table: 10, axis: quant, kind: controlled, controlled: true, what: "Nemotron-H model variants benchmark comparison (incl. FP8 training variants)"}
+- {paper: "2502.02737", table: 0, axis: data, kind: controlled, controlled: true, tokens: 350e9, what: "Models trained on FineWeb-Edu vs DCLM vs 40/60 and 60/40 mixes for 350B tokens"}
+- {paper: "2502.02737", table: 2, axis: data, kind: sweep, controlled: true, what: "SmolLM2 average performance after each training stage (stable phases 1-3, decay phase 4)"}
+- {paper: "2502.02737", table: 3, axis: model_eval, kind: comparison, controlled: false, what: "SmolLM2 vs other 1-2B base models"}
+- {paper: "2502.02737", table: 5, axis: shape, kind: recipe, controlled: false, what: "SmolLM2 architecture and training overview"}
+- {paper: "2502.02737", table: 7, axis: data, kind: sweep, controlled: true, what: "Per-benchmark performance across SmolLM2 training stages"}
+- {paper: "2502.02737", table: 9, axis: posttrain, kind: controlled, controlled: true, what: "Instruction-tuning datasets comparison (MagPie-Ultra, SmolTalk ...)"}
+- {paper: "2503.19786", table: 0, axis: shape, kind: recipe, controlled: false, what: "Gemma 3 parameter counts (vision encoder, embedding, non-embedding)"}
+- {paper: "2503.19786", table: 1, axis: hardware, kind: recipe, controlled: false, what: "Gemma 3 training infrastructure (TPU type, chips, sharding)"}
+- {paper: "2503.19786", table: 2, axis: quant, kind: controlled, controlled: true, what: "Memory footprints bf16 vs int4 / int4 blocks32 / SFP8 checkpoints, weights + KV cache at 32K"}
+- {paper: "2503.19786", table: 8, axis: model_eval, kind: comparison, controlled: false, what: "Gemma 3 PT factuality / commonsense / reasoning after pre-training"}
+- {paper: "2503.19786", table: 9, axis: model_eval, kind: comparison, controlled: false, what: "Gemma 3 PT STEM and code after pre-training"}
+- {paper: "2503.19786", table: 14, axis: long_context, kind: comparison, controlled: false, what: "PT and IT on long-context benchmarks at different context lengths"}
+- {paper: "2503.19786", table: 17, axis: model_eval, kind: comparison, controlled: false, what: "IT models of different sizes on many benchmarks"}
+- {paper: "2503.19786", table: 18, axis: eval_protocol, kind: recipe, controlled: false, what: "Text benchmark details (shots, CoT, normalization)"}
+- {paper: "2507.20534", table: 0, axis: data, kind: controlled, controlled: true, what: "SimpleQA accuracy under rephrasing-epoch configurations (knowledge data rephrasing)"}
+- {paper: "2507.20534", table: 1, axis: moe, kind: recipe, controlled: false, what: "Kimi K2 vs DeepSeek-V3 architecture (layers, experts, heads, dense layers, params)"}
+- {paper: "2507.20534", table: 3, axis: model_eval, kind: comparison, controlled: false, what: "Kimi-K2-Base vs open base models"}
+- {paper: "2412.15115", table: 0, axis: shape, kind: recipe, controlled: false, what: "Qwen2.5 open-weight model architectures (layers, heads Q/KV, tie, context, license)"}
+- {paper: "2412.15115", table: 1, axis: model_eval, kind: comparison, controlled: false, what: "70B+ base models"}
+- {paper: "2412.15115", table: 2, axis: model_eval, kind: comparison, controlled: false, what: "14B-30B base models"}
+- {paper: "2412.15115", table: 3, axis: model_eval, kind: comparison, controlled: false, what: "7B+ base models"}
+- {paper: "2412.15115", table: 4, axis: model_eval, kind: comparison, controlled: false, what: "Smaller base models"}
+- {paper: "2412.15115", table: 15, axis: long_context, kind: comparison, controlled: false, what: "Qwen2.5 on RULER (YARN+DCA)"}
+- {paper: "2412.08905", table: 2, axis: data, kind: controlled, controlled: true, what: "13B ablation models trained on mixtures with no web data (synthetic only) vs with web"}
+- {paper: "2412.08905", table: 3, axis: data, kind: controlled, controlled: true, what: "Allocation of 75% of tokens to synthetic / filtered web / web rewrite"}
+- {paper: "2412.08905", table: 4, axis: data, kind: recipe, controlled: false, what: "phi-4 pretraining data mixture"}
+- {paper: "2412.08905", table: 7, axis: posttrain, kind: sweep, controlled: true, what: "phi-4 through post-training (SFT, pivotal-token DPO, standard DPO)"}

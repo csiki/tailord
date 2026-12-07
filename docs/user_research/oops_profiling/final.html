@@ -1,0 +1,163 @@
+<title>OOpS 3090 Ti Designs</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column (≤1080px); the comparison table is the page, build order and notes sit beneath it */
+:root{
+  --bg:#f5f6f5; --panel:#ffffff; --ink:#141917; --ink-2:#4a5450; --ink-3:#78827d; --rule:#dde2df;
+  --accent:#0e6b5c; --accent-tint:#e3f1ee; --warn:#9a5a00; --good:#1f7a3a;
+  --display:"Archivo",ui-sans-serif,system-ui,sans-serif; --body:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#111513; --panel:#181d1b; --ink:#e9edeb; --ink-2:#b3bcb8; --ink-3:#85908b; --rule:#2b3330;
+  --accent:#4cc3ab; --accent-tint:#173029; --warn:#e0a24a; --good:#5cc27a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111513; --panel:#181d1b; --ink:#e9edeb; --ink-2:#b3bcb8; --ink-3:#85908b; --rule:#2b3330;
+  --accent:#4cc3ab; --accent-tint:#173029; --warn:#e0a24a; --good:#5cc27a; color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font:14.5px/1.55 var(--body)}
+.wrap{max-width:1080px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:36px 56px;display:flex;flex-direction:column;gap:28px}
+h1{font:800 clamp(26px,5vw,38px)/1.1 var(--display);font-stretch:85%;margin:0;text-wrap:balance;letter-spacing:-.01em}
+h2{font:700 17px/1.2 var(--display);font-stretch:90%;margin:0}
+p{margin:0;max-width:72ch}
+.eyebrow{font:500 11px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+.lede{color:var(--ink-2);font-size:15.5px}
+.tbl{overflow-x:auto;background:var(--panel);border:1px solid var(--rule);border-radius:6px}
+table{border-collapse:collapse;width:100%;min-width:940px;font-variant-numeric:tabular-nums}
+th,td{padding:9px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--rule)}
+thead th{font:500 10.5px/1.3 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);background:var(--panel);white-space:nowrap}
+thead tr.grp th{color:var(--ink-2);border-bottom:none;padding-bottom:0}
+tbody tr:last-child td{border-bottom:0}
+td.n{text-align:right;font-family:var(--mono);font-size:13px;white-space:nowrap}
+th.n{text-align:right}
+td.name{font-weight:600;white-space:nowrap}
+td.name small{display:block;font-weight:400;color:var(--ink-3);font-size:12px}
+td.feat{font-size:12.5px;color:var(--ink-2);min-width:230px}
+tr.rec td{background:var(--accent-tint)}
+tr.ref td{color:var(--ink-3)}
+.pill{display:inline-block;font:500 10.5px/1.6 var(--mono);padding:0 7px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}
+.pill.good{color:var(--good)} .pill.warn{color:var(--warn)} .pill.acc{color:var(--accent)}
+.best{color:var(--accent);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+@media (max-width:720px){.grid{grid-template-columns:1fr}}
+.box{background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0}
+dl{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 14px;font-size:13.5px}
+dt{font:500 12px/1.6 var(--mono);color:var(--ink-3)}
+dd{margin:0}
+ol,ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:13.5px}
+.note{font-size:12.5px;color:var(--ink-3)}
+</style>
+
+<div class="wrap">
+  <header style="display:flex;flex-direction:column;gap:10px">
+    <div class="eyebrow">OOpS family · RTX 3090 Ti · simulated</div>
+    <h1>OOpS 3090 Ti designs</h1>
+    <p class="lede">Hardware-tailored models for one RTX 3090 Ti (24 GB) plus 128 GB host RAM, decoding at 128k context on a persistent megakernel. All derive from the Qwen3.5/3.6-35B-A3B layer family.</p>
+  </header>
+
+  <section class="tbl" aria-label="Design comparison">
+    <table>
+      <thead>
+        <tr class="grp"><th></th><th></th><th class="n" colspan="2">Capacity</th><th class="n" colspan="3">Speed, tok/s at 128k</th><th class="n" colspan="2">Memory</th><th class="n" colspan="2">Heal from parent</th><th></th></tr>
+        <tr>
+          <th>Model</th><th>Architecture</th>
+          <th class="n">Knowledge</th><th class="n">Bench-eq.</th>
+          <th class="n">1 agent</th><th class="n">+ n-gram</th><th class="n">8 agents</th>
+          <th class="n">VRAM</th><th class="n">Host RAM</th>
+          <th class="n">Tokens</th><th class="n">8× (4×A100)</th>
+          <th>Evidence</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="name">OOpS-3090Ti-Lite<small>build first: validates the pipeline</small></td>
+          <td class="feat">Parent layout kept: MoE 256/top-8, int 3-bit, DeltaNet 4:1 (dk 128, bf16 state), 7 global attention (8q/1kv), pre-gated, MTP-3</td>
+          <td class="n">11.1B</td><td class="n">11.1B</td>
+          <td class="n">1,153</td><td class="n">1,622</td><td class="n">1,054</td>
+          <td class="n">11.5 GB</td><td class="n">0</td>
+          <td class="n">~50B</td><td class="n best">~2 days</td>
+          <td><span class="pill good">solid</span></td>
+        </tr>
+        <tr class="rec">
+          <td class="name">OOpS-3090Ti<small>main model · 1 agent</small></td>
+          <td class="feat">MoE 512/top-8, LUT 3-bit, DeltaNet 4:1 (dk 128, bf16 state), Engram 25B, pre-gated, MTP-3</td>
+          <td class="n">23.5B</td><td class="n">23.5B</td>
+          <td class="n best">1,190</td><td class="n best">1,643</td><td class="n">1,005</td>
+          <td class="n">20.8 GB</td><td class="n">25 GB</td>
+          <td class="n">~180B</td><td class="n">~8 days</td>
+          <td><span class="pill acc">paper-anchored</span></td>
+        </tr>
+        <tr>
+          <td class="name">OOpS-3090Ti-XL<small>more knowledge, slower</small></td>
+          <td class="feat">MoE 512/top-10, LUT 3-bit, DeltaNet 3:1 (dk 256, bf16 state), Engram 50B, MTP-3</td>
+          <td class="n">28.1B</td><td class="n">28.1B</td>
+          <td class="n">1,101</td><td class="n">1,431</td><td class="n">964</td>
+          <td class="n">21.2 GB</td><td class="n">50 GB</td>
+          <td class="n">~250B</td><td class="n">~11 days</td>
+          <td><span class="pill warn">Engram past tested size</span></td>
+        </tr>
+        <tr class="rec">
+          <td class="name">OOpS-3090Ti-Pool<small>main model · 8-agent pool</small></td>
+          <td class="feat">Width 2560, MoE 256/top-4, LUT 3-bit, DeltaNet 5:1 (dk 192), Engram 50B, adaptive MTP</td>
+          <td class="n">26.4B</td><td class="n">26.4B</td>
+          <td class="n">828</td><td class="n">1,529</td><td class="n best">1,196</td>
+          <td class="n">20.3 GB</td><td class="n">50 GB</td>
+          <td class="n">~300B</td><td class="n">~15 days</td>
+          <td><span class="pill acc">paper-anchored</span></td>
+        </tr>
+        <tr>
+          <td class="name">OOpS-3090Ti-Deep<small>experimental</small></td>
+          <td class="feat">MoE 512/top-16, LUT 3-bit, DeltaNet 2:1 (dk 256), 2× loops on half the model, 30M core × 8, Engram 50B</td>
+          <td class="n best">32.3B</td><td class="n best">72.1B</td>
+          <td class="n">437</td><td class="n">551</td><td class="n">459</td>
+          <td class="n">21.6 GB</td><td class="n">50 GB</td>
+          <td class="n">~400B</td><td class="n">~38 days</td>
+          <td><span class="pill warn">speculative</span></td>
+        </tr>
+        <tr class="ref">
+          <td class="name">Qwen3-30B-A3B<small>reference, int4</small></td>
+          <td class="feat">MoE 128/top-8, full attention in every layer</td>
+          <td class="n">14.1B</td><td class="n">14.1B</td>
+          <td class="n">—</td><td class="n">—</td><td class="n">—</td>
+          <td class="n">27 GB</td><td class="n">0</td>
+          <td class="n">—</td><td class="n">—</td>
+          <td><span class="pill warn">no fit at 128k</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+  <p class="note">Qwen3-30B-A3B for scale: llama.cpp measures 153 tok/s at 4k and 58 at 64k on an RTX 3090; its KV cache does not fit 128k in 24 GB. H100 training cost: ~$1k (Lite), ~$4k (OOpS-3090Ti), ~$6k (XL), ~$8k (Pool), ~$20k (Deep). All models also get parallel blocks, negative-eigenvalue DeltaNet and n-gram drafting at no cost.</p>
+
+  <div class="grid">
+    <section class="box">
+      <h2>Build order</h2>
+      <ol>
+        <li><b>OOpS-3090Ti-Lite.</b> Cheapest end-to-end test of heal, 3-bit QAT and the megakernel, and the first real 3090 Ti speed check against the simulator.</li>
+        <li><b>OOpS-3090Ti.</b> Adds the paper-backed gains (bigger DeltaNet state, LUT weights, Engram within its tested size): twice Lite's knowledge at the same speed.</li>
+        <li><b>XL or Pool</b>, by how you run it. XL for one agent with more knowledge; Pool if eight agents share the card.</li>
+        <li><b>Deep</b> only after a proxy run shows loop and core gains.</li>
+      </ol>
+    </section>
+    <section class="box">
+      <h2>How to read the columns</h2>
+      <dl>
+        <dt>Knowledge</dt><dd>Size of a standard dense transformer this model should match on loss and stored facts.</dd>
+        <dt>Bench-eq.</dt><dd>Knowledge × the reasoning gain of loops and core. Equals knowledge when there are none.</dd>
+        <dt>1 agent</dt><dd>Batch-1 decode, exact per-SM simulation, calibrated on llama.cpp 3090/3090 Ti runs.</dd>
+        <dt>+ n-gram</dt><dd>With suffix-match drafting (k = 8) on coding-agent output.</dd>
+        <dt>8 agents</dt><dd>Total tok/s with 8 agents pausing on tools, including prefill of tool output.</dd>
+        <dt>8× (4×A100)</dt><dd>Wall time on eight 4×A100-40GB instances, experts mostly frozen.</dd>
+      </dl>
+    </section>
+  </div>
+
+  <section class="box">
+    <h2>Still to measure</h2>
+    <ul>
+      <li>3090 Ti primitives: streaming efficiency, per-SM read rate, sync cost (all assumed today).</li>
+      <li>Engram value above ~19B table parameters, which decides XL and Pool against the main model.</li>
+      <li>Prefill ratio and n-gram match rate on real agent traces.</li>
+      <li>Whether 6–7 global attention layers hold retrieval at 128k.</li>
+    </ul>
+  </section>
+</div>

@@ -1,0 +1,1501 @@
+papers:
+- arxiv: '2502.05171'
+  role: looping
+  note: Huginn recurrent depth
+- arxiv: '2510.25741'
+  role: looping
+  note: Ouro
+- arxiv: '2507.10524'
+  role: looping
+  note: Mixture-of-Recursions
+- arxiv: '2511.07384'
+  role: looping
+  note: retrofit recurrence
+- arxiv: '2410.20672'
+  role: looping
+  note: relaxed recursive transformers
+- arxiv: '2502.17416'
+  role: looping
+  note: reasoning with latent thoughts
+- arxiv: '1807.03819'
+  role: looping
+  note: universal transformer
+- arxiv: '2311.12424'
+  role: looping
+  note: looped transformers algorithms
+- arxiv: '2604.21106'
+  role: looping
+  note: one recurrence worth
+- arxiv: '2610.26030'
+  role: looping
+  note: truncate or not
+- arxiv: '2609.40316'
+  role: looping
+  note: looped MoE scaling
+- arxiv: '2101.03961'
+  role: moe
+  note: Switch
+- arxiv: '2202.08906'
+  role: moe
+  note: ST-MoE
+- arxiv: '2401.06066'
+  role: moe
+  note: DeepSeekMoE
+- arxiv: '2409.02060'
+  role: moe
+  note: OLMoE
+- arxiv: '2402.07871'
+  role: moe
+  note: fine-grained MoE scaling
+- arxiv: '2507.17702'
+  role: moe
+  note: Ling efficiency leverage
+- arxiv: '2202.01169'
+  role: moe
+  note: unified scaling routed
+- arxiv: '2408.15664'
+  role: moe
+  note: aux-loss-free balancing
+- arxiv: '2006.16668'
+  role: moe
+  note: GShard
+- arxiv: '2112.06905'
+  role: moe
+  note: GLaM
+- arxiv: '2305.13245'
+  role: attention
+  note: GQA
+- arxiv: '1911.02150'
+  role: attention
+  note: MQA
+- arxiv: '2312.00752'
+  role: mixer
+  note: Mamba
+- arxiv: '2405.21060'
+  role: mixer
+  note: Mamba2
+- arxiv: '2406.07887'
+  role: mixer
+  note: empirical Mamba hybrids
+- arxiv: '2412.06464'
+  role: mixer
+  note: Gated DeltaNet
+- arxiv: '2510.26692'
+  role: mixer
+  note: Kimi Linear
+- arxiv: '2501.08313'
+  role: mixer
+  note: MiniMax-01
+- arxiv: '2403.19887'
+  role: mixer
+  note: Jamba
+- arxiv: '2507.06457'
+  role: mixer
+  note: hybrid grid
+- arxiv: '2404.05892'
+  role: mixer
+  note: RWKV Eagle Finch
+- arxiv: '2307.08621'
+  role: mixer
+  note: RetNet
+- arxiv: '2411.13676'
+  role: mixer
+  note: Hymba
+- arxiv: '2507.22448'
+  role: mixer
+  note: Falcon-H1
+- arxiv: '2312.04927'
+  role: mixer
+  note: Zoology
+- arxiv: '2402.18668'
+  role: mixer
+  note: based linear attention recall
+- arxiv: '2410.05258'
+  role: attention
+  note: differential transformer
+- arxiv: '2505.06708'
+  role: attention
+  note: gated attention
+- arxiv: '2305.19466'
+  role: attention
+  note: NoPE length generalization
+- arxiv: '2001.08361'
+  role: scaling
+  note: Kaplan
+- arxiv: '2203.15556'
+  role: scaling
+  note: Chinchilla
+- arxiv: '2402.14905'
+  role: shape
+  note: MobileLLM
+- arxiv: '2502.06857'
+  role: shape
+  note: Gemstones
+- arxiv: '2510.18245'
+  role: shape
+  note: conditional scaling Bian
+- arxiv: '2406.19146'
+  role: scaling
+  note: Porian discrepancies
+- arxiv: '2305.16264'
+  role: scaling
+  note: data-constrained
+- arxiv: '2406.11794'
+  role: data
+  note: DCLM
+- arxiv: '2406.17557'
+  role: data
+  note: FineWeb
+- arxiv: '2411.04330'
+  role: quant
+  note: scaling laws precision
+- arxiv: '2405.10938'
+  role: scaling
+  note: observational
+- arxiv: '2412.04315'
+  role: scaling
+  note: densing law
+- arxiv: '2504.11393'
+  role: data
+  note: DataDecide
+- arxiv: '2412.04403'
+  role: scaling
+  note: ladders
+- arxiv: '2404.19737'
+  role: mtp
+  note: multi-token prediction Gloeckle
+- arxiv: '2401.10774'
+  role: mtp
+  note: Medusa
+- arxiv: '2401.15077'
+  role: mtp
+  note: EAGLE
+- arxiv: '2503.01840'
+  role: mtp
+  note: EAGLE-3
+- arxiv: '2210.17323'
+  role: quant
+  note: GPTQ
+- arxiv: '2306.00978'
+  role: quant
+  note: AWQ
+- arxiv: '2402.04396'
+  role: quant
+  note: QuIP#
+- arxiv: '2401.06118'
+  role: quant
+  note: AQLM
+- arxiv: '2306.03078'
+  role: quant
+  note: SpQR
+- arxiv: '2208.07339'
+  role: quant
+  note: LLM.int8
+- arxiv: '2211.10438'
+  role: quant
+  note: SmoothQuant
+- arxiv: '2404.14047'
+  role: quant
+  note: low-bit llama3
+- arxiv: '2402.17764'
+  role: quant
+  note: BitNet b1.58
+- arxiv: '2504.12285'
+  role: quant
+  note: BitNet 2B4T
+- arxiv: '2404.00456'
+  role: quant
+  note: QuaRot
+- arxiv: '2405.16406'
+  role: quant
+  note: SpinQuant
+- arxiv: '2411.17691'
+  role: quant
+  note: low-bit favors undertrained
+- arxiv: '2502.02631'
+  role: quant
+  note: ParetoQ
+- arxiv: '2402.18158'
+  role: quant
+  note: evaluating quantized LLMs
+- arxiv: '2407.14679'
+  role: distill
+  note: Minitron
+- arxiv: '2408.11796'
+  role: distill
+  note: Llama-3.1-Minitron
+- arxiv: '2306.08543'
+  role: distill
+  note: MiniLLM
+- arxiv: '2203.02155'
+  role: posttrain
+  note: InstructGPT
+- arxiv: '2305.18290'
+  role: posttrain
+  note: DPO
+- arxiv: '2411.15124'
+  role: posttrain
+  note: Tulu 3
+- arxiv: '2501.12948'
+  role: posttrain
+  note: DeepSeek-R1
+- arxiv: '2402.03300'
+  role: posttrain
+  note: DeepSeekMath GRPO
+- arxiv: '2310.16944'
+  role: posttrain
+  note: Zephyr
+- arxiv: '2503.14476'
+  role: posttrain
+  note: DAPO
+- arxiv: '2504.13837'
+  role: posttrain
+  note: RL incentivize reasoning
+- arxiv: '2302.13971'
+  role: report
+  note: LLaMA
+- arxiv: '2307.09288'
+  role: report
+  note: Llama 2
+- arxiv: '2407.21783'
+  role: report
+  note: Llama 3
+- arxiv: '2309.16609'
+  role: report
+  note: Qwen
+- arxiv: '2407.10671'
+  role: report
+  note: Qwen2
+- arxiv: '2412.15115'
+  role: report
+  note: Qwen2.5
+- arxiv: '2505.09388'
+  role: report
+  note: Qwen3
+- arxiv: '2403.08295'
+  role: report
+  note: Gemma
+- arxiv: '2408.00118'
+  role: report
+  note: Gemma 2
+- arxiv: '2503.19786'
+  role: report
+  note: Gemma 3
+- arxiv: '2310.06825'
+  role: report
+  note: Mistral 7B
+- arxiv: '2401.04088'
+  role: report
+  note: Mixtral
+- arxiv: '2402.00838'
+  role: report
+  note: OLMo
+- arxiv: '2501.00656'
+  role: report
+  note: OLMo 2
+- arxiv: '2304.01373'
+  role: report
+  note: Pythia
+- arxiv: '2401.02954'
+  role: report
+  note: DeepSeek LLM
+- arxiv: '2405.04434'
+  role: report
+  note: DeepSeek-V2
+- arxiv: '2412.19437'
+  role: report
+  note: DeepSeek-V3
+- arxiv: '2306.11644'
+  role: report
+  note: phi-1
+- arxiv: '2309.05463'
+  role: report
+  note: phi-1.5
+- arxiv: '2404.14219'
+  role: report
+  note: phi-3
+- arxiv: '2412.08905'
+  role: report
+  note: phi-4
+- arxiv: '2502.02737'
+  role: report
+  note: SmolLM2
+- arxiv: '2311.16867'
+  role: report
+  note: Falcon
+- arxiv: '2404.06395'
+  role: report
+  note: MiniCPM
+- arxiv: '2506.07900'
+  role: report
+  note: MiniCPM4
+- arxiv: '2401.02385'
+  role: report
+  note: TinyLlama
+- arxiv: '2403.04652'
+  role: report
+  note: Yi
+- arxiv: '2403.17297'
+  role: report
+  note: InternLM2
+- arxiv: '2406.12793'
+  role: report
+  note: GLM-4
+- arxiv: '2508.06471'
+  role: report
+  note: GLM-4.5
+- arxiv: '2402.16819'
+  role: report
+  note: Nemotron-4 15B
+- arxiv: '2406.11704'
+  role: report
+  note: Nemotron-4 340B
+- arxiv: '2504.03624'
+  role: report
+  note: Nemotron-H
+- arxiv: '2508.10925'
+  role: report
+  note: gpt-oss
+- arxiv: '2507.20534'
+  role: report
+  note: Kimi K2
+- arxiv: '2506.13585'
+  role: report
+  note: MiniMax-M1
+- arxiv: '2405.19327'
+  role: report
+  note: MAP-Neo
+- arxiv: '2312.06550'
+  role: report
+  note: LLM360
+- arxiv: '2309.10305'
+  role: report
+  note: Baichuan2
+- arxiv: '2402.17834'
+  role: report
+  note: StableLM2
+- arxiv: '2304.03208'
+  role: report
+  note: Cerebras-GPT
+- arxiv: '2205.01068'
+  role: report
+  note: OPT
+- arxiv: '2211.05100'
+  role: report
+  note: BLOOM
+- arxiv: '2204.06745'
+  role: report
+  note: GPT-NeoX
+- arxiv: '2411.02265'
+  role: report
+  note: Hunyuan-Large
+- arxiv: '2505.07608'
+  role: report
+  note: MiMo
+- arxiv: '2509.14233'
+  role: report
+  note: Apertus
+- arxiv: '2409.16235'
+  role: report
+  note: EuroLLM
+- arxiv: '2404.14619'
+  role: report
+  note: OpenELM
+- arxiv: '2505.00949'
+  role: report
+  note: Llama-Nemotron
+- arxiv: '2408.12570'
+  role: report
+  note: Jamba-1.5
+- arxiv: '2503.05139'
+  role: report
+  note: Ling Every FLOP
+- arxiv: '2506.03569'
+  role: report
+  note: MiniCPM?
+- arxiv: '2407.12327'
+  role: report
+  note: Spectra ternary
+- arxiv: '2412.13180'
+  role: report
+  note: Falcon3?
+- arxiv: '2410.02707'
+  role: report
+  note: Granite 3.0?
+- arxiv: '2501.15383'
+  role: report
+  note: Qwen2.5-1M
+- arxiv: '2507.11273'
+  role: report
+  note: '?'
+- arxiv: '2606.19348'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2609.19969'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.11089'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2508.15884'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2512.24880'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2409.19606'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2512.24503'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2510.19338'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2509.14786'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.13189'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2605.29752'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2605.04178'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2601.07372'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2512.20569'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2512.02556'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2509.24663'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2509.01322'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2507.19427'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.15431'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.09343'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.16982'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.12671'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2607.05147'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2603.21862'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2603.15031'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2603.12201'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2602.11761'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2602.10377'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2601.02780'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2512.22219'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2512.15745'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2511.11238'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2510.22115'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2509.24389'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2508.18756'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.22135'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2503.14125'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.14837'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.07864'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2501.11873'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2411.12925'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2405.18392'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2607.11262'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2607.03377'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2607.02391'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2606.03938'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2605.30571'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2604.13327'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2604.10187'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2602.23036'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2601.22966'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2601.21204'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2512.17351'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2510.07019'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2509.18136'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2508.02193'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2507.07145'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2507.00885'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2506.20886'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.10475'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.04519'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2504.19442'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2503.20481'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2503.14456'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2503.11132'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2503.01496'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.13685'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.12120'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2412.19255'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2411.12364'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2407.13853'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2405.12981'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2402.00025'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2401.14489'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2203.03466'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2002.05202'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2610.37842'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2610.35671'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2610.32246'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2609.12379'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2609.09240'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2609.08690'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2609.04098'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2609.01343'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2607.24653'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2607.16241'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2607.09694'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2607.00248'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2606.20097'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2606.18023'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2606.15378'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2606.15079'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2606.13392'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2606.09682'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2605.17653'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2605.11581'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2603.15619'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2602.15763'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2602.10604'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2602.04705'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2602.03921'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2602.03495'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2602.02276'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2601.22156'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2601.21420'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2601.19895'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2601.11667'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2601.11580'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2601.08215'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2512.20856'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2512.20848'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2512.09196'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2512.06553'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2511.23404'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2511.21622'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2511.03985'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2510.24824'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2510.18855'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2510.17891'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2510.07318'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2510.06303'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2510.04938'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2510.03760'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2509.23678'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2509.21013'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2509.20645'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2509.18362'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2508.14444'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2508.11551'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2508.09192'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2508.06753'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2507.23194'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2507.18074'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2507.17634'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2507.16577'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2507.14111'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2507.06607'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2507.05687'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2507.00880'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2506.23025'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2506.20249'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2506.17298'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2506.17286'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2506.09344'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2506.08889'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2506.03524'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2506.02475'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.22618'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.21411'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.16056'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.14302'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.11432'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.07062'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.03005'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2504.13914'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2504.10449'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2504.07866'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2503.18646'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2503.15798'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2503.12811'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2503.01743'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.19811'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.14752'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.14458'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.12170'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.05172'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.02770'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.02732'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2501.18107'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2501.16975'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2501.12599'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2501.06425'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2412.06540'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2411.19146'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2411.17800'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2411.16035'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2411.12537'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2411.03884'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2410.20399'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2410.11840'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2410.10254'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2410.05661'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2408.15237'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2408.09895'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2406.16690'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2406.10260'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2406.06484'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2405.16712'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2405.05465'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2405.00332'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2404.16795'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2404.10102'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2404.08819'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2404.07839'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2404.05405'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2404.02258'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2403.17844'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2403.12821'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2403.08540'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2402.19427'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2402.02750'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2401.18079'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2401.04757'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2401.04658'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2401.00448'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2312.17238'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2312.06635'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2312.03134'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2310.20447'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2310.19956'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2310.16712'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2309.17453'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2309.14322'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2309.00071'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2306.10792'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2302.14838'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2211.08024'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2210.03230'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2207.00729'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2204.02311'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2203.02094'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2109.08668'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2106.11890'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2104.09864'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2104.01177'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2101.08134'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2007.08668'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2006.12467'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2005.14187'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2005.14165'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2004.08514'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2003.10865'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '1912.00848'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '1910.11858'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '1910.07467'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '1908.09791'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '1812.03443'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '1706.03762'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2610.30824'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2610.21594'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2610.11570'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2608.09444'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2608.06723'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2607.20519'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2607.14427'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2606.28565'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2606.25331'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2606.18206'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2606.18114'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2606.10650'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2606.08960'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2605.27740'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2605.22791'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2605.01640'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2604.22032'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2604.06169'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2603.14224'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2603.13430'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2603.13314'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2602.21233'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2602.02180'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2601.17063'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2601.07892'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2512.09723'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2512.05620'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2511.12609'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2511.00279'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2510.22777'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2510.13999'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2510.04800'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2509.26328'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2509.23809'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2509.22935'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2509.18883'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2509.02208'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2509.01142'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2508.15763'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2508.15487'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2508.07785'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2508.02124'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2507.20984'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2507.11948'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2506.05233'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2506.04761'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2506.04108'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.23520'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.22375'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.21661'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.21487'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.20674'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.20155'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.19223'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.17505'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.17272'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.16381'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.15781'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.13738'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.02922'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2504.16795'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2503.22879'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2503.16870'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2503.16428'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2503.05447'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2503.04598'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.20766'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.18137'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.13842'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.11880'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.10297'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.09992'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.08606'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.07563'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.05795'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.05003'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2502.04077'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2501.13074'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2412.14711'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2412.13795'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2412.09764'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2412.01253'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2412.00099'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2411.11217'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2410.17897'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2410.13276'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2410.11842'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2410.07524'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2410.07348'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2410.06577'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2409.12517'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2409.07146'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2408.11743'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2408.06003'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2408.05499'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2407.12820'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2407.11062'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2406.13233'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2406.11931'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2406.11235'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2406.06282'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2406.01698'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2405.13698'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2405.05254'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2405.04532'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2403.07652'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2402.07033'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2312.12456'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2310.07707'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2211.04325'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2208.11174'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2206.02874'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '1802.10026'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '1704.00109'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '1612.01474'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '1603.08983'
+  role: local_ref
+  note: cited in docs/research
+- arxiv: '2505.24832'
+  role: capacity
+  note: How much do language models memorize (bits per param)
+- arxiv: '2410.19034'
+  role: moe
+  note: 'Mixture of Parrots: experts improve memorization more than reasoning'
+- arxiv: '2407.20311'
+  role: capacity
+  note: Physics of LMs 2.1 grade-school math hidden reasoning

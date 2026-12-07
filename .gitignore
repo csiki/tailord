@@ -1,0 +1,29 @@
+# environments / caches
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+# large or generated data, weights, logs
+data/
+models/
+logs/
+tmp/
+third_party/
+archdb/raw/
+archdb/build/
+archdb/tmp/
+archdb/.pylib/
+archdb/logs/
+docs/research/papers/
+*.safetensors
+*.pt
+*.bin
+*.npz
+*.parquet
+*.zip
+*.log
+# secrets / local settings
+.hf_token
+.env*
+.claude/settings.local.json

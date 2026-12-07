@@ -1,0 +1,34 @@
+# Technique catalog: definition + where it acts + evidence papers (effects rows: build/effects.parquet by arxiv).
+# acts_on: params (stored weights) | active (per-token compute) | memory (KV/state) | recall | reasoning | knowledge | speed
+techniques:
+- {id: looping, axis: looping, name: "Looped / recurrent-depth / universal transformer", acts_on: [reasoning, active],
+   mechanism: "re-apply a block of layers r times with shared weights (prelude-core-coda or full stack); more compute per token without more parameters",
+   papers: ["1807.03819", "2502.05171", "2510.25741", "2511.07384", "2604.21106", "2610.26030", "2609.40316", "2507.10524", "2410.20672", "2502.17416", "2311.12424", "2402.14905"],
+   variants: [full-stack loop (Ouro), middle block (Huginn), retrofit from pretrained (McLeish), mixture-of-recursions (token-adaptive depth), relaxed sharing with per-loop LoRA, adjacent layer sharing (MobileLLM-LS), looped MoE]}
+- {id: moe, axis: moe, name: "Mixture of experts (sparse FFN)", acts_on: [params, knowledge, active],
+   mechanism: "replace FFN with E experts, route each token to k; total params >> active params",
+   papers: ["2101.03961", "2202.08906", "2006.16668", "2112.06905", "2401.06066", "2409.02060", "2402.07871", "2507.17702", "2202.01169", "2408.15664", "2403.19887"],
+   variants: [top-1 switch, top-2, fine-grained experts, shared experts, aux-loss-free bias balancing, expert-choice routing, upcycling]}
+- {id: gqa, axis: attention, name: "Grouped-query / multi-query attention", acts_on: [memory, speed], mechanism: "share K/V heads across groups of query heads", papers: ["1911.02150", "2305.13245", "2402.14905"]}
+- {id: mla, axis: attention, name: "Multi-head latent attention", acts_on: [memory], mechanism: "low-rank compressed KV with decoupled RoPE", papers: ["2405.04434", "2412.19437", "2510.26692"]}
+- {id: swa_hybrid, axis: attention, name: "Sliding-window / local:global attention interleave", acts_on: [memory, recall], mechanism: "most layers attend within a window W; every n-th layer global", papers: ["2503.19786", "2408.00118", "2501.08313"]}
+- {id: gated_attention, axis: attention, name: "Output-gated attention", acts_on: [knowledge, reasoning], mechanism: "sigmoid gate on SDPA output (head-specific, elementwise)", papers: ["2505.06708"]}
+- {id: diff_attention, axis: attention, name: "Differential attention", acts_on: [recall], mechanism: "difference of two softmax maps cancels attention noise", papers: ["2410.05258"]}
+- {id: nope, axis: attention, name: "No positional encoding / partial RoPE", acts_on: [long_context], mechanism: "drop RoPE in some or all layers", papers: ["2305.19466", "2403.19887"]}
+- {id: ssm, axis: mixer, name: "State-space / selective SSM (Mamba, Mamba-2)", acts_on: [memory, speed], mechanism: "input-dependent linear recurrence with fixed-size state", papers: ["2312.00752", "2405.21060", "2406.07887"]}
+- {id: linear_attention, axis: mixer, name: "Linear attention family (RetNet, GLA, DeltaNet, Gated DeltaNet, KDA, Lightning, RWKV)", acts_on: [memory, speed, recall],
+   mechanism: "kernelized attention with matrix-valued recurrent state; delta rule for overwrite", papers: ["2307.08621", "2404.05892", "2412.06464", "2510.26692", "2501.08313", "2402.18668", "2312.04927", "2507.06457"]}
+- {id: hybrid_mixer, axis: mixer, name: "Hybrid linear/SSM + attention stacks", acts_on: [memory, recall, speed], mechanism: "interleave a few softmax-attention layers (5-25%) with linear/SSM layers, sequentially or in parallel heads",
+   papers: ["2403.19887", "2406.07887", "2411.13676", "2507.22448", "2510.26692", "2501.08313", "2507.06457", "2504.03624"]}
+- {id: shape, axis: shape, name: "Depth / width / FFN ratio / heads / embedding sharing", acts_on: [knowledge, reasoning, speed], mechanism: "allocation of a parameter budget across dimensions",
+   papers: ["2001.08361", "2402.14905", "2502.06857", "2510.18245", "2203.15556"]}
+- {id: mtp, axis: mtp, name: "Multi-token prediction heads", acts_on: [speed, reasoning], mechanism: "auxiliary heads predict t+2..t+n; usable as self-speculative drafter", papers: ["2404.19737", "2412.19437"]}
+- {id: speculative, axis: speculative, name: "Speculative decoding drafters (Medusa, EAGLE)", acts_on: [speed], mechanism: "cheap drafter proposes tokens, target verifies in one pass (exact)", papers: ["2401.10774", "2401.15077", "2503.01840"]}
+- {id: ptq_weight, axis: quant, name: "Post-training weight quantization (RTN, GPTQ, AWQ, SpQR, QuIP#, AQLM)", acts_on: [params, speed], mechanism: "store weights in 2-4 bits with per-group scales or codebooks", papers: ["2210.17323", "2306.00978", "2306.03078", "2402.04396", "2401.06118", "2404.14047"]}
+- {id: ptq_wa, axis: quant, name: "Weight-activation quantization (LLM.int8, SmoothQuant, QuaRot, SpinQuant)", acts_on: [speed, memory], mechanism: "int8/int4 activations via outlier handling or rotations", papers: ["2208.07339", "2211.10438", "2404.00456", "2405.16406"]}
+- {id: low_bit_training, axis: quant, name: "Quantization-aware / native low-bit training (BitNet b1.58, ParetoQ)", acts_on: [params, speed], mechanism: "train with ternary/low-bit weights", papers: ["2402.17764", "2504.12285", "2502.02631", "2411.04330", "2411.17691"]}
+- {id: distillation, axis: distill, name: "Knowledge distillation / pruning + distillation", acts_on: [knowledge, reasoning], mechanism: "train student on teacher logits / outputs; prune width/depth then distill", papers: ["2408.00118", "2407.14679", "2408.11796", "2306.08543", "2101.03961"]}
+- {id: data_quality, axis: data, name: "Data filtering / mixture / repetition", acts_on: [knowledge, reasoning], mechanism: "classifier-based quality filtering, dedup, domain mixing, epochs", papers: ["2406.11794", "2406.17557", "2305.16264", "2504.11393"]}
+- {id: posttrain, axis: posttrain, name: "Post-training (SFT, RLHF-PPO, DPO, GRPO/RLVR)", acts_on: [reasoning, instruction], mechanism: "supervised instruction data, preference optimization, RL with verifiable rewards",
+   papers: ["2203.02155", "2305.18290", "2411.15124", "2501.12948", "2402.03300", "2310.16944", "2503.14476", "2504.13837"]}
+- {id: optimizer_schedule, axis: optimizer, name: "Optimizer / LR schedule / batch (AdamW, Muon, WSD, cosine)", acts_on: [knowledge, reasoning], mechanism: "training efficiency at fixed data", papers: ["2406.19146", "2404.06395", "2406.11794"]}

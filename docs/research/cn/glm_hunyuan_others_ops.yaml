@@ -1,0 +1,444 @@
+# OOpS operator extract: Zhipu GLM, Tencent Hunyuan, Baidu ERNIE, Xiaomi MiMo, Meituan LongCat,
+# OpenBMB MiniCPM, InternLM, Baichuan, Yi/01.AI. Compiled 2026-10-28. Companion to glm_hunyuan_others.md.
+# Symbols follow ../02_op_catalog.yaml `notation`, plus:
+#   B_blk: sparse-attn block size, s_k: semantic-kernel stride, p_k: kernel size, n_sel: selected blocks,
+#   r_full: fraction of layers that run their own DSA indexer, N_ng: max n-gram order, K_ng: hash sub-tables,
+#   V_ng: n-gram rows per sub-table, n_zero: zero (identity) experts, k_ffn: expected FFN experts/token,
+#   n_hc: hyper-connection residual streams, bpw: bits per weight.
+# Formulas: per layer, per token, forward; 1 MAC = 2 FLOPs; b = cache bytes/elt, b_s = state bytes/elt, b_w = weight bytes.
+# verified: Y = checked against primary source (arXiv PDF text / HF config / official report PDF) this pass;
+#           P = partial (config or model card only); N = secondary only.
+# new_vs_catalog: true if not in ../02_op_catalog.yaml (or materially different). Sibling files
+#   (arxiv_sweep_ops.yaml) already carry InfLLMv2_SwitchableSparse / SparseLinearHybrid_MiniCPM_SALA;
+#   entries here add the primary MiniCPM4/SALA/InfLLM-V2 numbers.
+
+ops:
+  # ============================================================== token mixers: sparse attention
+  - name: InfLLMv2_DenseSparseSwitchable
+    new_vs_catalog: true
+    source_papers: ["arXiv:2509.24663 (InfLLM-V2)", "arXiv:2506.07900 (MiniCPM4 §2.1)", "HF openbmb/MiniCPM-SALA sparse_config"]
+    family: attention.sparse.block
+    params_formula: "0   # reuses dense GQA W_q,W_k,W_v,W_o; no extra branches, no output gate"
+    flops_per_token_formula: "dense_proj: 2*(2*d*n_h*d_h + 2*d*n_kv*d_h) ; if t<=dense_len: 4*n_h*d_h*t ; else: 2*n_h*d_h*(t/s_k) [stage1 kernel scores] + 2*n_h*d_h*(t/64) [LSE approx, coarse kernel] + 4*n_h*d_h*min(t, n_sel*B_blk) [stage2]"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b + n_kv*d_h*b/s_k   # full KV kept + mean-pooled kernel keys (one per stride)"
+    hyperparams: {B_blk: 64, p_k: 32, s_k: 16, lse_coarse_kernel: [128, 64], n_sel_paper: "96 = 1 init + 63 topk + 32 local (6K visible)", n_sel_minicpm_config: "topk 64, window 2048, init_blocks 1", dense_len: 8192, group_shared_topk: true, min_heads_per_group: 16}
+    max_scale_trained: {params: 9.0e9, active_params: 9.0e9, tokens: 8.0e12, note: "MiniCPM4/4.1-8B dense pretrain 8T then sparse adaptation 5B tok (paper) / MiniCPM-SALA ~2T conversion"}
+    quality_evidence: "Retains 98.1% (long-ctx understanding) and 99.7% (CoT reasoning) of dense attention; NSA fine-tuned identically is worse and destabilises the short->long transition (2509.24663)."
+    speed_evidence: "Kernel, 16 selected blocks: 9.3x over FlashAttention on RTX 4090, 7.4x on A100 (NSA 3.5x). E2E 8B W4A16 6K visible: 2.13x prefill, 2.32x decode. MiniCPM4 ~7x decode vs Qwen3-8B on Jetson Orin at long ctx."
+    trainability_notes: "Train dense at 4K, switch to sparse at long-ctx finetune (no new params -> no instability). Top-k non-differentiable; kernel reps trained indirectly through mean pooling of real keys. Needs >=16 q heads per KV group for tensor-core MMA (MiniCPM4 g=16)."
+    batch1_3090ti: "Decode attention cost capped at ~6K tokens + t/16 kernel scores; KV still grows (32 KB/token for MiniCPM4-8B). Win starts at t >> 8K."
+    verified: Y
+
+  - name: IndexCache_SharedDSAIndexer
+    new_vs_catalog: true    # modifier on catalog DSA
+    source_papers: ["arXiv:2603.12201 (IndexCache)", "HF zai-org/GLM-5.2 config", "HF tencent/Hy4-preview config"]
+    family: attention.sparse.indexer.modifier
+    params_formula: "r_full * (DSA indexer params)   # shared layers drop their indexer"
+    flops_per_token_formula: "core DSA attention unchanged; indexer: r_full*(2*d*H_I*d_I + 2*H_I*d_I*t) averaged per layer"
+    state_bytes_per_token_formula: "r_full*d_I*b_I + (MLA/GQA KV unchanged)   # indexer keys only kept on Full layers"
+    hyperparams: {r_full: "1/4 (21 of 78 layers in GLM-5.2 and Hy4: pattern FFFsss|Fsss...)", H_I: 32, d_I: 128, topk: 2048, selection: "greedy LM-loss search (training-free) or multi-layer distillation (training-aware)", index_share_for_mtp_iteration: true}
+    max_scale_trained: {params: 7.7e11, active_params: 4.9e10, tokens: null, note: "Hy4-preview & GLM-5.2 production configs; paper ablation on 30B-A3B GLM-4.7-Flash+DSA"}
+    quality_evidence: "Adjacent-layer top-k overlap 70-100%. Removing 75% of indexers: negligible degradation on 9 long-ctx/reasoning benchmarks; searched pattern > uniform at same ratio; training-aware makes uniform match full."
+    speed_evidence: "30B DSA @200K: 1.82x prefill, 1.48x decode vs DSA. GLM-5: >=1.3x speedup, ~1.2x end-to-end."
+    trainability_notes: "Applied post-hoc (training-free) or with distillation loss; DSA itself introduced via CPT (GLM-5: 1000-step indexer warmup + 20B tok)."
+    batch1_3090ti: "Only matters with DSA at long ctx; indexer is O(t) per Full layer per decode step (fp8 keys in DeepSeek - on Ampere use int8/bf16)."
+    verified: Y
+
+  - name: DSA_GLM5_CPTRecipe
+    new_vs_catalog: false   # catalog DSA; adds GLM-5 adoption evidence
+    source_papers: ["arXiv:2602.15763 §2.1.1, Tab. 3, Tab. 6"]
+    family: attention.sparse.indexer
+    params_formula: "see catalog DSA"
+    flops_per_token_formula: "see catalog DSA (topk=2048)"
+    state_bytes_per_token_formula: "see catalog DSA"
+    hyperparams: {topk: 2048, H_I: 32, d_I: 128, warmup: "1000 steps x 14 seq x 202,752 tok, LR 5e-3, indexer only", sparse_adapt_tokens: 2.0e10, rl: "indexer frozen; deterministic torch.topk"}
+    max_scale_trained: {params: 7.44e11, active_params: 4.0e10, tokens: 2.85e13}
+    quality_evidence: "GLM-5 MLA->DSA: MV-NIAH-128k 95.5->97.0, SQuAD-128k 79.7->86.0, HotpotQA-128k 66.3->63.0; SFT loss ties. GLM-4.7-Flash (30B-A3B) RULER@128K 79.21 -> 71.35 (warmup only) -> 78.86 (150B joint), +0.86/+0.49/+1.72 at 16K/32K/64K."
+    speed_evidence: "'roughly 1.5-2x' attention compute reduction on long sequences (GLM-5 report)."
+    trainability_notes: "20B-token adaptation sufficed vs DeepSeek-V3.2's 943.7B. Report argues DSA is 'lossless by construction' vs SWA/GDN conversions."
+    batch1_3090ti: "Irrelevant below ~16K context."
+    verified: Y
+
+  - name: SearchedSWAPattern_GLM
+    new_vs_catalog: true    # layer-placement search, complements catalog SlidingWindowAttention
+    source_papers: ["arXiv:2602.15763 Tab. 4-5"]
+    family: attention.hybrid.placement
+    params_formula: "0"
+    flops_per_token_formula: "n_swa layers: 4*n_h*d_h*min(t,W) ; n_full layers: 4*n_h*d_h*t"
+    state_bytes_per_token_formula: "(n_full/L)*2*n_kv*d_h*b   # + fixed 2*n_kv*d_h*W*b per SWA layer"
+    hyperparams: {W: 4096, ratio: "1:1", search: "beam 8, 2 layers/step, ~10 steps, RULER@16K objective", pattern_glm9b: "SFSSFFSSSFFFFSSFSFFFFFFSFSFSSFSSFSFSSFSSS"}
+    max_scale_trained: {params: 9.0e9, active_params: 9.0e9, tokens: 1.9e11, note: "GLM-9B continual-trained 190B tok @64K"}
+    quality_evidence: "Training-free RULER@128K: full 75.28, fixed interleave 6.51, searched 53.95. After 190B tok: RULER 64K/128K searched 83.72/69.59 vs interleave 65.94/44.93 vs full 85.35/75.28."
+    speed_evidence: "Halves KV of full layers; no speed numbers given."
+    trainability_notes: "Search at 16K generalises to 128K. Cheap: only forward evals."
+    batch1_3090ti: "Directly usable NAS move for OOpS: which layers keep global attention."
+    verified: Y
+
+  - name: SimpleGDN_Linearization
+    new_vs_catalog: true
+    source_papers: ["arXiv:2602.15763 §2.1.2 (GLM-5 efficient-attention ablation)"]
+    family: linear_attention.delta.conversion
+    params_formula: "0 extra (reuse pretrained W_q, W_k, W_v, W_o; no conv1d, no alpha/beta gate projections)"
+    flops_per_token_formula: "2*(2*d*n_h*d_h + 2*d*n_kv*d_h) + 6*n_h*d_h*d_h   # delta-rule state update + readout"
+    state_bytes_per_token_formula: "0"
+    fixed_state_bytes_formula: "n_h*d_h*d_h*b_s"
+    hyperparams: {ratio_with_full: "1:1", init: "pretrained softmax-attention weights", pipeline: "Jet-Nemotron style"}
+    max_scale_trained: {params: 9.0e9, active_params: 9.0e9, tokens: 1.9e11}
+    quality_evidence: "GLM-9B 1:1 hybrid after 190B tok @64K: RULER 81.76/67.03 (full 85.35/75.28); HELMET-ICL@128K 81.84 (> full 77.36); RepoQA@128K 58.50 vs 65.83 (best of efficient variants). Table row order from PDF extraction - treat individual cells as [primary, layout-uncertain]."
+    speed_evidence: "Not reported."
+    trainability_notes: "Designed for maximal weight reuse during conversion; beats GDN (which adds params) in the GLM ablation."
+    batch1_3090ti: "Fixed state 32*128*128*4 B = 2 MiB per layer for a 32-head model; cheap conversion path for any GQA parent."
+    verified: Y
+
+  - name: SWA128_LearnableSink_Hybrid
+    new_vs_catalog: false   # composite of catalog SlidingWindowAttention + AttentionSink, with MiMo numbers
+    source_papers: ["arXiv:2601.02780 §2.2 Tab. 2-4", "HF XiaomiMiMo/MiMo-V2-Flash & MiMo-V2.5 configs"]
+    family: attention.hybrid
+    params_formula: "per SWA layer: d*n_h*d_h + 2*d*n_kv_swa*d_h' + n_h*d_v*d + n_h  (sink logit per head)"
+    flops_per_token_formula: "SWA: 2*(proj) + 2*n_h*(d_h + d_v)*min(t,128) ; GA: 2*(proj) + 2*n_h*(d_h+d_v)*t"
+    state_bytes_per_token_formula: "(n_GA/L)*n_kv_ga*(d_h+d_v)*b   # SWA layers fixed: 128*n_kv_swa*(d_h+d_v)*b"
+    hyperparams: {W: 128, layout: "1 GA (dense FFN) + 8x(5 SWA + 1 GA) = 39 SWA / 9 GA of 48", n_h: 64, n_kv_swa: 8, n_kv_ga: 4, d_h_qk: 192, d_v: 128, partial_rope: 0.334, swa_rope_theta: 1.0e4, ga_rope_theta: "5e6 (V2-Flash) / 1e7 (V2.5)", sink: "SWA layers only", attention_value_scale: 0.707}
+    max_scale_trained: {params: 3.09e11, active_params: 1.5e10, tokens: 2.7e13}
+    quality_evidence: "32B dense ablation (250B + 40B tok): MMLU All-GA 57.3 / SWA128 no-sink 54.9 / SWA128 sink 58.3 / SWA512 sink 58.3. Long-ctx (GA/128/512): NoLiMa 49.7/51.2/38.5, RULER-32k 89.4/89.4/84.7, MRCR 32.5/34.4/19.6. Reasoning avg GA 42.4 vs SWA128 46.3."
+    speed_evidence: "~6x KV and attention compute reduction at long ctx (report)."
+    trainability_notes: "Sink bias is required; without it W=128 degrades. W=128 beats W=512 (clearer local/global division of labour)."
+    batch1_3090ti: "Top candidate for OOpS: KV grows only in 9/48 layers; SWA KV is a 128-token ring buffer that stays in L2."
+    verified: Y
+
+  - name: KVShortConv_BaichuanM1
+    new_vs_catalog: true    # catalog has CanonConv/ShortConvLIV; this is a depthwise temporal conv on K and V only
+    source_papers: ["arXiv:2502.12671 §2.3 Tab. 2", "HF baichuan-inc/Baichuan-M1-14B-Instruct config (conv_window=2)"]
+    family: attention.modifier.conv
+    params_formula: "K*2*n_kv*d_h"
+    flops_per_token_formula: "2*K*2*n_kv*d_h"
+    state_bytes_per_token_formula: "0"
+    fixed_state_bytes_formula: "(K-1)*2*n_kv*d_h*b"
+    hyperparams: {K: 2, applied_to: "K and V after projection, before RoPE/attention", combined_with: "global (head_dim 256, 2 KV heads) / SWA 8192 (head_dim 128, 8 KV heads) alternating"}
+    max_scale_trained: {params: 1.4e10, active_params: 1.4e10, tokens: 2.0e13}
+    quality_evidence: "1.5B/200B-tok ablation: removing K/V conv Wiki ppl 15.39->17.97, LAMBADA ppl 14.93->16.96, avg acc 62.54->59.73, NIAH 93.6->88.4 (largest effect in the table). Global head_dim 128 vs 256: avg 60.63 vs 62.54."
+    speed_evidence: "Negligible compute; one extra token of K/V state."
+    trainability_notes: "Helps induction-head formation (cited Xu et al. 2024). No instability reported."
+    batch1_3090ti: "Free quality: ~0 bytes, ~0 FLOPs. Strong default for OOpS attention layers."
+    verified: Y
+
+  - name: CrossLayerAttention_CLA_Hunyuan
+    new_vs_catalog: false   # catalog CrossLayerKVSharing
+    source_papers: ["arXiv:2411.02265 §2.2.2", "arXiv:2405.12981", "HF tencent/Tencent-Hunyuan-Large config (use_cla=true, cla_share_factor=2)", "arXiv:2412.01253 (Yi-Lightning)"]
+    family: attention.kv_sharing
+    params_formula: "drops W_k,W_v in every second layer: saves 2*d*n_kv*d_h per shared layer"
+    flops_per_token_formula: "as GQA minus 4*d*n_kv*d_h on consumer layers"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b / cla_share_factor"
+    hyperparams: {cla_share_factor: 2, n_kv: 8}
+    max_scale_trained: {params: 3.89e11, active_params: 5.2e10, tokens: 7.0e12}
+    quality_evidence: "Hunyuan-Large: GQA+CLA 'nearly 95%' KV saving vs MHA; no quality ablation in report. Yi-Lightning: CLA between consecutive full-attn layers + 3:1 SWA -> up to 82.8% memory reduction 'while maintaining performance'. Tencent dropped CLA in A13B and 0.5-7B (use_cla=false)."
+    speed_evidence: "KV halved."
+    trainability_notes: "Later Tencent models abandon it -> weak signal that the quality cost was not worth it at smaller KV budgets."
+    batch1_3090ti: "Halves KV-read bandwidth at long ctx; MLA/low-n_kv GQA achieve similar savings."
+    verified: Y
+
+  - name: MLA256_HeadDimTradeoff
+    new_vs_catalog: true    # hyperparameter variant of catalog MLA
+    source_papers: ["arXiv:2602.15763 §2.1 Tab. 1", "HF zai-org/GLM-5 config"]
+    family: attention.latent
+    params_formula: "same as catalog MLA with n_h' = 2/3*n_h and d_n'+d_r = 256 (training FLOPs and params held constant)"
+    flops_per_token_formula: "catalog MLA with n_h=64, d_n=192, d_r=64, d_v=256; absorbed decode core = 2*n_h*(d_c+d_r)*t + 2*n_h*d_c*t"
+    state_bytes_per_token_formula: "(d_c + d_r)*b"
+    hyperparams: {n_h: 64, d_n: 192, d_r: 64, d_v: 256, d_c: 512, d_cq: 2048}
+    max_scale_trained: {params: 7.44e11, active_params: 4.0e10, tokens: 2.85e13}
+    quality_evidence: "Muon-trained ablation: MLA 576-d < GQA-8 (BBH 48.9 vs 53.3, HumanEval 33.5 vs 38.5); +Muon Split recovers (51.8 / 36.7); MLA-256+Muon Split ~= MLA+Muon Split (MMLU 62.0 vs 62.5, GSM8K 47.5 vs 45.0)."
+    speed_evidence: "Absorbed-MLA decode cost scales with n_h -> 1/3 fewer heads = 1/3 less decode attention compute at same KV (576 B/elt-set)."
+    trainability_notes: "Requires Muon Split (per-head orthogonalisation of W_UQ/W_UK/W_UV) under Muon; logits stable without QK-clip."
+    batch1_3090ti: "MLA absorbed decode is compute-heavy on a 160 TFLOPs fp16 GPU only at very long t; fewer heads helps. Same 1152 B/token/layer KV as DS-V3."
+    verified: Y
+
+  - name: GatedMLA_DSA_iHC_Hy4
+    new_vs_catalog: true    # composite: catalog MLA + GatedAttentionOutputGate + DSA + IndexCache + HyperConnections + AttentionSink
+    source_papers: ["HF tencent/Hy4-preview config + model card (Aug 2026)"]
+    family: attention.composite
+    params_formula: "catalog MLA + gate d*n_h*d_v + DSA indexer on 1/4 layers + iHC: n_hc mixing (O(n_hc^2 + n_hc*d) per layer)"
+    flops_per_token_formula: "MLA + DSA(topk 2048) + elementwise sigmoid gate + iHC stream mixing ~ 2*n_hc*d*(n_hc+2)"
+    state_bytes_per_token_formula: "(d_c + d_r)*b + r_full*d_I*b_I"
+    hyperparams: {n_h: 64, d_cq: 2048, d_c: 512, d_n: 192, d_r: 64, d_v: 256, gating_type: elementwise, learnable_sink: true, H_I: 32, d_I: 128, topk: 2048, r_full: "21/78", n_hc: 4, hc_magnitude: 2.0, swiglu_limit: 10.0, ctx: 1048576}
+    max_scale_trained: {params: 7.7e11, active_params: 4.9e10, tokens: null}
+    quality_evidence: "No ablations published; card benchmarks only (GPQA-D 92.3, SWE-bench Pro 65.7)."
+    speed_evidence: "None published."
+    trainability_notes: "Combines every 2025-26 stability trick (gate, sink, swiglu clamp, fp32 LM head)."
+    batch1_3090ti: "Architecture template only; iHC multiplies residual-stream bytes by n_hc (4x activation traffic, negligible vs weights at batch 1)."
+    verified: P
+
+  - name: Mamba2_AMF_MF_Hybrid_TurboS
+    new_vs_catalog: false   # catalog Mamba2 + hybrid pattern
+    source_papers: ["arXiv:2505.15431 §2.2 Tab. 1"]
+    family: ssm.hybrid
+    params_formula: "Mamba2 layer: catalog Mamba2 with d=5120, H=64, G=16, N=128"
+    flops_per_token_formula: "catalog Mamba2 per M layer; GQA per A layer; MoE per F layer"
+    state_bytes_per_token_formula: "(7/128 layers attn) * 2*n_kv*d_h*b"
+    fixed_state_bytes_formula: "per Mamba2 layer: H*P*N*b_s (+ conv state), b_s=4 (fp32 state)"
+    hyperparams: {layers: "128 = 57 Mamba2 + 7 Attn + 64 FFN", blocks: "interleaved AMF (Attn->Mamba2->FFN) and MF (Mamba2->FFN)", d: 5120, n_h: 64, n_kv: 8, qk_norm: true, mamba_heads: 64, G: 16, N: 128, chunk: 128, ctx: 262144}
+    max_scale_trained: {params: 5.6e11, active_params: 5.6e10, tokens: 1.6e13}
+    quality_evidence: "Production model (Hunyuan-T1 reasoning on it); report claims attention ratio 'significantly impacts' quality/KV but gives no ablation numbers."
+    speed_evidence: "1.8x inference speedup vs Hunyuan-Turbo (pure-Transformer MoE)."
+    trainability_notes: "fp32 Mamba state needed for long-generation quality. Capacity factor 1.5."
+    batch1_3090ti: "Strongest scale proof that ~11% attention mixers suffice; Mamba2 state H*P*N*4 B per layer is fixed."
+    verified: Y
+
+  # ============================================================== positional
+  - name: HyPE_HybridPositional
+    new_vs_catalog: true
+    source_papers: ["arXiv:2602.11761 §2.1 (MiniCPM-SALA)", "HypeNet (Chen et al. 2026, cited)", "HF openbmb/MiniCPM-SALA config (attn_use_rope=false, lightning_use_rope=true)"]
+    family: position.hybrid
+    params_formula: "0"
+    flops_per_token_formula: "RoPE cost on linear layers only"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {linear_layers: RoPE, sparse_or_full_layers: NoPE, rope_theta: 10000}
+    max_scale_trained: {params: 9.0e9, active_params: 9.0e9, tokens: 2.0e12, note: "conversion tokens on top of 7T MiniCPM4 ckpt"}
+    quality_evidence: "Part of SALA package (RULER-128K 89.37 vs Qwen3-8B 71.74); no isolated ablation in the SALA paper."
+    speed_evidence: "n/a"
+    trainability_notes: "NoPE on the few softmax layers avoids RoPE long-distance decay -> length extrapolation."
+    batch1_3090ti: "Free."
+    verified: Y
+
+  - name: SparseLinearHybrid_SALA
+    new_vs_catalog: true
+    source_papers: ["arXiv:2602.11761", "HF openbmb/MiniCPM-SALA config"]
+    family: attention.hybrid.sparse_linear
+    params_formula: "8 InfLLMv2 layers (GQA 32/2) + 24 Lightning layers (32 heads x 128, q/k/v/o + output gate) ; all with QK-norm and output gate"
+    flops_per_token_formula: "sum of InfLLMv2_DenseSparseSwitchable (8 layers) + LightningAttention (24 layers) + gates"
+    state_bytes_per_token_formula: "(8/32) * 2*n_kv*d_h*b   # = 8 KB/token total for SALA"
+    fixed_state_bytes_formula: "per linear layer: 32*128*128*b_s"
+    hyperparams: {ratio_sparse_linear: "1:3", sparse_layer_ids: [0, 9, 16, 17, 22, 29, 30, 31], placement: "HALO layer selection, first/last kept softmax", qk_norm: true, output_gate: "both mixer types", position: HyPE}
+    max_scale_trained: {params: 9.0e9, active_params: 9.0e9, tokens: 9.0e12, note: "7T MiniCPM4 + ~2T conversion"}
+    quality_evidence: "RULER 64K/128K 92.65/89.37 vs Qwen3-8B 80.53/71.74, Nemotron-Nano-v2-9B 88.77/68.01; general benchmarks 'comparable to full attention'."
+    speed_evidence: "3.5x Qwen3-8B at 256K (A6000D); 1M-token inference on RTX 5090 32GB and A6000D where Qwen3-8B OOMs."
+    trainability_notes: "HALO conversion 1.3B tok @512 (linear layers only trainable), then 314.6B @4K, 1T decay, 215.7B long-ctx up to 520K. Output gates 'significantly improve stability'."
+    batch1_3090ti: "[estimate] int4 weights ~5 GB + 50 MB linear state + 8 GB KV @1M -> 1M ctx fits in 24 GB."
+    verified: Y
+
+  # ============================================================== channel mixers / MoE
+  - name: ScMoE_ShortcutConnectedMoE
+    new_vs_catalog: true    # mentioned only in catalog ZeroComputationExperts notes
+    source_papers: ["arXiv:2509.01322 §2.2 Fig. 4", "Cai et al. 2024 (ScMoE)", "HF meituan-longcat/LongCat-Flash-Chat config"]
+    family: block.topology.moe
+    params_formula: "per LongCat layer: 2*MLA + 2*dense FFN (3*d*f) + MoE(E, f_e)"
+    flops_per_token_formula: "2*MLA + 2*6*d*f + MoE(k_ffn active) ; MoE input taken from first MLA output (shortcut)"
+    state_bytes_per_token_formula: "2*(d_c + d_r)*b   # two MLA blocks per layer"
+    hyperparams: {layers: 28, d: 6144, f_dense: 12288, mla_per_layer: 2, dense_ffn_per_layer: 2}
+    max_scale_trained: {params: 5.6e11, active_params: 2.7e10, tokens: 2.0e13}
+    quality_evidence: "Loss curves 'virtually indistinguishable' from non-shortcut baseline at 2.4B-16B (MLA), 3B-20B (MHA), 15B-193B (GQA)."
+    speed_evidence: "Single-batch-overlap: ~50% theoretical TPOT reduction vs DeepSeek-V3; non-overlapped comm 25.3% -> 8.4%. 100 TPS on H800."
+    trainability_notes: "Quality-neutral reordering; benefit is EP-comm overlap."
+    batch1_3090ti: "No comm on one GPU -> no speed benefit; but the shortcut exposes parallel independent GEMMs (dense FFN || experts) usable for megakernel overlap."
+    verified: Y
+
+  - name: ZeroComputationExperts_PID
+    new_vs_catalog: false   # catalog ZeroComputationExperts; adds numbers
+    source_papers: ["arXiv:2509.01322 §2.1 Fig. 3", "arXiv:2601.21204", "HF LongCat-Flash / Flash-Lite configs"]
+    family: ffn.moe.modifier
+    params_formula: "0 for identity experts; router + d*n_zero"
+    flops_per_token_formula: "6*d*f_e*k_real + 2*d*(E+n_zero)   # E[k_real]=k_ffn"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {E: "512 (Flash) / 256 (Lite)", n_zero: "256 / 128", k: 12, k_ffn_expected: 8, routed_scaling: 6.0, bias_update: "PID-style, zero experts excluded, decaying rate"}
+    max_scale_trained: {params: 5.6e11, active_params: 2.7e10, tokens: 2.0e13}
+    quality_evidence: "Matched compute: top-8 fixed 6B active vs top-12 (incl. zero) 4.2-7.0B active -> consistent val-loss reduction (figure only). Avg experts converge to 8 within ~20B tok, per-token std ~3."
+    speed_evidence: "Active 18.6-31.3B (mean ~27B) on 560B."
+    trainability_notes: "Large batch + decaying bias LR needed for budget control."
+    batch1_3090ti: "Variable bytes/token: easy tokens skip FFN weight reads -> directly reduces batch-1 decode bandwidth."
+    verified: Y
+
+  - name: NgramHashEmbedding_LongCat
+    new_vs_catalog: true    # catalog InputEmbedding only; sibling file has HashedNgramEmbedding_Qwen
+    source_papers: ["arXiv:2601.21204 (Scaling Embeddings Outperforms Scaling Experts)", "HF meituan-longcat/LongCat-Flash-Lite config"]
+    family: embedding.ngram
+    params_formula: "V*d + sum_{n=2..N_ng} sum_{k=1..K_ng} (V_ng_k * d/((N_ng-1)*K_ng) + d*d/((N_ng-1)*K_ng))"
+    flops_per_token_formula: "2*d*d (projections, once per token for whole model) + (N_ng-1)*K_ng hash lookups"
+    state_bytes_per_token_formula: "0   # needs last N_ng-1 token ids only"
+    hyperparams: {N_ng: 4, K_ng: 4, ngram_vocab_size_ratio: 78, hash: polynomial rolling, rule_budget: "<=50% of total params", rule_vocab: "avoid integer multiples of base vocab", combine: average with base embedding}
+    max_scale_trained: {params: 6.85e10, active_params: 3.0e9, tokens: null, note: "31.4B (46%) embedding params; ablations at 280M/790M/1.3B active on 300B tok"}
+    quality_evidence: "Beats parameter-equivalent MoE (n-gram params converted to extra experts) once expert count is past its sweet spot; wider models gain more, deeper models less. Flash-Lite tau2-Bench 72.8-73.1, SWE-Bench 54.4 (self-reported)."
+    speed_evidence: "Embedding bytes/token ~ d*b_w; authors add N-gram Cache + synced kernels; pairs well with speculative decoding (MoE becomes compute-bound under spec, embeddings are not)."
+    trainability_notes: "Introduce only at high sparsity; hash collisions spike at vocab multiples."
+    batch1_3090ti: "[estimate] Highly attractive: tens of GB of params can live in host RAM (~6 KB/token over PCIe), adding capacity without VRAM or GPU bandwidth."
+    verified: Y
+
+  - name: ExpertSpecificLR_RecycleRouting
+    new_vs_catalog: true    # training-only MoE modifiers
+    source_papers: ["arXiv:2411.02265 §2.2.3-2.2.4"]
+    family: ffn.moe.training
+    params_formula: "0"
+    flops_per_token_formula: "0"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {lr_ratio_specialized_to_shared: 0.31, derivation: "eps_opt(B/n)/eps_opt(B), n=16 (top-1 of 16)", recycle: "overflow tokens re-routed to random under-capacity experts", capacity_factor: 1.0}
+    max_scale_trained: {params: 3.89e11, active_params: 5.2e10, tokens: 7.0e12}
+    quality_evidence: "No isolated ablation numbers."
+    speed_evidence: "n/a"
+    trainability_notes: "Relevant if OOpS trains coarse top-1 MoE with a shared expert."
+    batch1_3090ti: "n/a (training)."
+    verified: Y
+
+  - name: RouterOrthogonalizationLoss
+    new_vs_catalog: true
+    source_papers: ["ERNIE 4.5 Technical Report §3.4.1, App. A.1 (ernie.baidu.com/blog/publication/ERNIE_Technical_Report.pdf)"]
+    family: ffn.moe.training
+    params_formula: "0"
+    flops_per_token_formula: "0 (loss on router weights only)"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {coef: 0.01}
+    max_scale_trained: {params: 3.0e11, active_params: 4.7e10, tokens: null}
+    quality_evidence: "21B-A3B ablation, same data/tokens: mean of 10 benchmarks 50.2 -> 53.1; training loss similar (better OOD)."
+    speed_evidence: "n/a"
+    trainability_notes: "Cheap regulariser for any MoE child."
+    batch1_3090ti: "n/a (training)."
+    verified: Y
+
+  - name: HeterogeneousModalityIsolatedMoE
+    new_vs_catalog: true
+    source_papers: ["ERNIE 4.5 Technical Report §2.1", "HF baidu/ERNIE-4.5-* configs"]
+    family: ffn.moe.multimodal
+    params_formula: "E_text*3*d*f_e + E_vis*3*d*(f_e/3) + s*3*d*f_s"
+    flops_per_token_formula: "text token: 6*d*(k*f_e + s*f_s); vision token: 6*d*(k*f_e/3 + s*f_s)"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {vision_expert_width: "1/3 of text", last_layer: "no vision experts", losses: "router orthogonalization + multimodal token-balanced", text_only_inference: "vision experts skippable"}
+    max_scale_trained: {params: 4.24e11, active_params: 4.7e10, tokens: null}
+    quality_evidence: "Qualitative (routing stability, no text regression)."
+    speed_evidence: "Vision experts skipped for text-only."
+    trainability_notes: "ERNIE 5.0 reverses this to modality-agnostic routing."
+    batch1_3090ti: "Low relevance for a text LLM."
+    verified: Y
+
+  - name: ElasticMoE_DepthWidthTopK
+    new_vs_catalog: true    # related to catalog MatFormerFFN
+    source_papers: ["arXiv:2602.04705 §3.3, §6.4.2 (ERNIE 5.0)"]
+    family: ffn.moe.elastic
+    params_formula: "same as MoE (max config)"
+    flops_per_token_formula: "6*d*k_inf*f_e + attn(L_inf layers)   # k_inf, L_inf, E_inf chosen at deploy"
+    state_bytes_per_token_formula: "scales with active depth L_inf"
+    hyperparams: {elastic_width: "E in {64,32} (small MoE)", elastic_topk: "k in [1,8]", elastic_depth: "random active layers", activation_rate: "<3% (ERNIE 5.0)"}
+    max_scale_trained: {params: 1.0e12, active_params: null, tokens: null, note: "trillion-parameter unified multimodal model"}
+    quality_evidence: "Small MoE val loss: baseline 1.957; elastic-width at 64 experts 1.964, at 32 experts 2.218. ERNIE 5.0: top-k cut to 25% -> >15% decode speedup with minor accuracy loss."
+    speed_evidence: "As above."
+    trainability_notes: "One pre-training run yields a family of sub-models."
+    batch1_3090ti: "A runtime knob: lower k_inf directly cuts expert bytes read per token."
+    verified: Y
+
+  - name: SharedExpertCountRule_Hunyuan
+    new_vs_catalog: false   # evidence for catalog SharedExpert
+    source_papers: ["Hunyuan-A13B Technical Report §2 (github.com/Tencent-Hunyuan/Hunyuan-A13B/report)"]
+    family: ffn.moe.modifier
+    params_formula: "s*3*d*f_s"
+    flops_per_token_formula: "6*d*s*f_s"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {E: 64, k: 8, s: 1, f_e: 3072, f_s: 3072}
+    max_scale_trained: {params: 8.0e10, active_params: 1.3e10, tokens: 2.0e13}
+    quality_evidence: "'models without any shared expert tend to underperform...; increasing the number of shared experts beyond one yields diminishing returns' (qualitative). Contrast: ERNIE-4.5-21B uses s=2, ERNIE-300B and MiMo-V2-Flash use s=0."
+    speed_evidence: "n/a"
+    trainability_notes: "Industry split: s=1 (GLM-4.5/5, Hunyuan-Large/A13B, Hy3/Hy4), s=2 (ERNIE-4.5-21B), s=0 (MiMo-V2-Flash, ERNIE-4.5-300B, LongCat-Flash per config, Qwen3)."
+    batch1_3090ti: "Shared expert is always read; keep it small."
+    verified: Y
+
+  # ============================================================== heads / decoding
+  - name: MTP_WeightShared_MultiStep_GLM5
+    new_vs_catalog: true    # variant of catalog MTPHead
+    source_papers: ["arXiv:2602.15763 §2.1 Tab. 2"]
+    family: head.mtp
+    params_formula: "one MTP block (MoE layer in GLM-4.5/5) shared across n_steps"
+    flops_per_token_formula: "n_steps * MTP block flops (draft) + verification"
+    state_bytes_per_token_formula: "one MTP layer KV (shared)"
+    hyperparams: {n_steps_train: 3, n_steps_infer: 4}
+    max_scale_trained: {params: 7.44e11, active_params: 4.0e10, tokens: 2.85e13}
+    quality_evidence: "Accept length 2.76 vs DeepSeek-V3.2 2.55 at 4 speculative steps (private prompts)."
+    speed_evidence: "Implied ~8% more accepted tokens per verify at same draft memory."
+    trainability_notes: "Avoids train/infer mismatch of reusing a 1-step-trained MTP layer for k>1."
+    batch1_3090ti: "Best MTP form for VRAM-limited decoding: one layer of params, multi-step drafts."
+    verified: Y
+
+  - name: MTP_ReplicatedFinetuned_MiMo
+    new_vs_catalog: false   # catalog MTPHead
+    source_papers: ["arXiv:2505.07608 §2.2", "arXiv:2601.02780 §2.3, §5", "HF XiaomiMiMo/MiMo-7B-Base config (num_nextn_predict_layers=1)"]
+    family: head.mtp
+    params_formula: "MiMo-7B: 1 dense decoder layer per MTP block; V2-Flash: 0.33B per block (SWA + dense FFN)"
+    flops_per_token_formula: "n_mtp * block flops"
+    state_bytes_per_token_formula: "SWA KV only (fixed) for V2-Flash MTP blocks"
+    hyperparams: {pretrain_mtp_layers: 1, infer_mtp_layers: 3, recipe: "replicate trained MTP, freeze main + MTP1, finetune MTP2/3"}
+    max_scale_trained: {params: 3.09e11, active_params: 1.5e10, tokens: 2.7e13}
+    quality_evidence: "MiMo-7B: 1 vs many MTP layers in pretraining -> 'no further improvement'. Acceptance AIME24 ~90% (MTP1), >75% (MTP3). V2-Flash: accept length up to 3.6, 2.6x decode speedup."
+    speed_evidence: "2.6x decode (V2-Flash, 3 MTP layers)."
+    trainability_notes: "Cheap post-hoc extension of a single pretrain MTP layer."
+    batch1_3090ti: "MiMo-7B ships a ready draft head -> ~2x on a bandwidth-bound GPU [estimate]."
+    verified: Y
+
+  # ============================================================== weight formats (deploy-time operators)
+  - name: CCQ_ConvolutionalCodeQuant
+    new_vs_catalog: true
+    source_papers: ["arXiv:2507.07145 (CCQ)", "ERNIE 4.5 Technical Report §6.1.2"]
+    family: weight_format.lowbit
+    params_formula: "bpw/8 bytes per weight (bpw in {2.06, 2.5, 2.75})"
+    flops_per_token_formula: "GEMV flops unchanged + dequant: per weight ~ shift/mask/FMA (lookup-free)"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {bpw: [2.06, 2.5, 2.75], codes_storage: "INT8/INT16", hybrid_encoding: "4-bit->2.75b, 3-bit->2.5b", code_cluster: "->~2b", inspired_by: QTIP}
+    max_scale_trained: {params: 6.71e11, active_params: 3.7e10, tokens: 0, note: "PTQ on DeepSeek-V3-0324 and ERNIE-4.5-300B"}
+    quality_evidence: "DeepSeek-V3-0324 avg: 8b 90.01, 4b GPTQ 90.04, 2.75b 88.67, 2.5b 88.26, 2.06b 87.76; 2-bit RTN collapses."
+    speed_evidence: "ERNIE-4.5-300B -> 89 GB, single 141 GB GPU; no tok/s table in what I read."
+    trainability_notes: "PTQ (no training)."
+    batch1_3090ti: "Integer-only dequant fits Ampere (no FP8 needed). 2.06 bpw ~ 3.9x fewer bytes than bf16 -> near-proportional decode speedup if kernel is bandwidth-bound [estimate]. Kernels Paddle-only."
+    verified: Y
+
+  - name: BitCPM4_TernaryQAT
+    new_vs_catalog: true
+    source_papers: ["arXiv:2506.07900 §BitCPM4"]
+    family: weight_format.ternary
+    params_formula: "~1.58/8 bytes per weight (ternary weights, bf16 activations)"
+    flops_per_token_formula: "additions only in principle; in practice int2 GEMV"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {init: "high-precision (FP8) checkpoint", qat_tokens: "~2x decay-phase tokens", sizes: ["0.5B", "1B"]}
+    max_scale_trained: {params: 1.0e9, active_params: 1.0e9, tokens: null}
+    quality_evidence: "BitCPM4-0.5B beats Qwen3-0.6B on knowledge tasks (MMLU, CMMLU...); 1B competitive with BitNet-2B."
+    speed_evidence: "Not reported."
+    trainability_notes: "QAT from pretrained ckpt reaches from-scratch-QAT quality at a fraction of tokens."
+    batch1_3090ti: "Small-scale only; useful for draft models."
+    verified: Y
+
+  # ============================================================== scaffolding / training
+  - name: MuP_WSD_MiniCPM
+    new_vs_catalog: true    # training scaffolding, not an operator; kept because constants live in configs
+    source_papers: ["arXiv:2404.06395", "HF openbmb/MiniCPM4-8B config"]
+    family: scaffold.parameterization
+    params_formula: "0"
+    flops_per_token_formula: "0 (scalar multipliers)"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {scale_emb: 12, scale_depth: 1.4, residual_scale: "scale_depth/sqrt(L)", dim_model_base: 256, logit_scale: "dim_model_base/d", mup_denominator: 32, lr_schedule: "WSD (MiniCPM4: 7T stable @7e-3 + 1T decay)"}
+    max_scale_trained: {params: 9.0e9, active_params: 9.0e9, tokens: 8.0e12}
+    quality_evidence: "Tensor-Program transfer: 'learning rate shift becomes minimal' across widths (2404.06395 Fig. 3)."
+    speed_evidence: "n/a"
+    trainability_notes: "Lets OOpS tune HPs on small proxies and transfer to 1-10B children; WSD allows branching decays for scaling-law fits."
+    batch1_3090ti: "n/a."
+    verified: Y
+
+  - name: MuonSplit_PerHeadOrthogonalization
+    new_vs_catalog: true    # optimizer modification
+    source_papers: ["arXiv:2602.15763 §2.1", "arXiv:2508.06471 §2.2 (Muon recipe)"]
+    family: scaffold.optimizer
+    params_formula: "0"
+    flops_per_token_formula: "0"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {muon_momentum: 0.95, update_rms: 0.2, split: "W_UQ/W_UK/W_UV orthogonalised per head", excluded: "embeddings, biases, RMSNorm weights (AdamW)"}
+    max_scale_trained: {params: 7.44e11, active_params: 4.0e10, tokens: 2.85e13}
+    quality_evidence: "Closes the MLA vs GQA-8 gap under Muon (Tab. 1: C-Eval 59.7 -> 62.1, BBH 48.9 -> 51.8, HumanEval 33.5 -> 36.7); stable attention logits without QK-clip."
+    speed_evidence: "n/a"
+    trainability_notes: "Recommended if OOpS children use MLA + Muon."
+    batch1_3090ti: "n/a."
+    verified: Y
+
+  - name: DeepNarrow_ManyHeads_GLM45
+    new_vs_catalog: false   # hyperparameter policy for catalog GQA
+    source_papers: ["arXiv:2508.06471 §2.1 Tab. 1", "HF zai-org/GLM-4.5, GLM-4.5-Air configs"]
+    family: attention.softmax.hyperpolicy
+    params_formula: "catalog GQA with n_h*d_h = 2.4*d (96*128 at d=5120 or 4096)"
+    flops_per_token_formula: "catalog GQA"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b  (n_kv=8)"
+    hyperparams: {n_h: 96, n_kv: 8, d_h: 128, d: [5120, 4096], layers: [92, 46], partial_rope: 0.5, qk_norm: "GLM-4.5 yes, Air no", attention_bias: true}
+    max_scale_trained: {params: 3.55e11, active_params: 3.2e10, tokens: 2.3e13}
+    quality_evidence: "2.5x heads: no train-loss gain but 'consistently improves' MMLU/BBH (no numbers). Deeper > wider for reasoning (qualitative)."
+    speed_evidence: "Larger q/o projections (2.4*d) -> more weight bytes per layer at batch 1."
+    trainability_notes: "Head count is a cheap reasoning knob; KV unaffected (n_kv fixed)."
+    batch1_3090ti: "Trade-off: +attention-projection bytes for reasoning; KV unchanged."
+    verified: Y

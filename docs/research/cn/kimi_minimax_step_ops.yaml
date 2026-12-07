@@ -1,0 +1,261 @@
+# Moonshot / MiniMax / StepFun operators — companion to kimi_minimax_step.md (generated 2026-10-28)
+# Symbols follow ../02_op_catalog.yaml `notation` (d, n_h, n_kv, d_h, b, b_s, t, W, K, E, k, f_e, ...).
+# Extra symbols: d_lat (latent MoE dim), N_blk (AttnRes blocks), B_k (sparse block size), k_blk (selected blocks),
+#   d_idx (index dim), H_idx (index query heads), C_q (MFA shared query rank), g_min (KDA decay lower bound).
+# Formulas: per layer, per token, forward, 1 MAC = 2 FLOPs; weight FLOPs = 2*params unless noted.
+# verified: primary = arXiv PDF / HF config / official card or blog read directly; secondary = third-party only.
+
+operators:
+
+  - name: KDA
+    source_papers: ["arXiv:2510.26692 (Kimi Linear)", "Kimi K3 tech report (github.com/MoonshotAI/Kimi-K3)", "HF moonshotai/Kimi-Linear-48B-A3B-Instruct, moonshotai/Kimi-K3 config"]
+    family: linear_attention.delta.channel_gated
+    params_formula: "d*n_h*d_k*2 + d*n_h*d_v + d*n_h (beta) + 2*d*d_k + d_k*n_h*d_k (low-rank decay, rank d_k) + gate(d*d_k + d_k*n_h*d_v  low-rank | d*n_h*d_v full-rank K3) + n_h*d_v*d + K*n_h*(2*d_k+d_v) (short convs)"
+    flops_per_token_formula: "2*params + 6*n_h*d_k*d_v  (decode: decay-scale S, k^T S, rank-1 delta update, q^T S)"
+    state_bytes_per_token_formula: "0"
+    fixed_state_bytes_formula: "n_h*d_k*d_v*b_s + (K-1)*n_h*(2*d_k+d_v)*b"
+    prefill_flops_per_token_per_head: "6*d_h^2 + 3*C*d_h + C^2  (C=64 chunk)"
+    decode_arith_intensity: "~1.5 FLOP/byte of state (state read+write each token) -> purely bandwidth-bound; keep state in SRAM/L2 across layers impossible on 3090 Ti for >~6MB total"
+    hyperparams: {n_h: "32 (KL-48B) / 96 (K3)", d_k: 128, d_v: 128, K: 4, chunk: 64, gate: "Kimi Linear: -e^A*softplus(z) low-rank; K3: g_min*sigmoid(e^A z), g_min=-5", output_gate: "sigmoid; low-rank (KL) / full-rank (K3)", qk: "L2Norm(Swish(conv))", beta: "sigmoid per head", state_dtype: "fp32 in reference code"}
+    max_scale_trained: {params: 2.78e12, active_params: 1.042e11, tokens: "undisclosed (K3); 5.7e12 for Kimi-Linear-48B-A3B"}
+    quality_evidence:
+      - "Kimi Linear 3:1 KDA:MLA vs pure MLA, 1.4T tokens, 48B-A3B: MMLU-Pro 51.0 vs 47.2, 128k long-ctx avg 54.5 vs 52.2, RULER 84.3 vs 81.3, MRCR 29.6 vs 22.6 [primary]"
+      - "Scaling law 653M-1.7B active: ~1.16x compute efficiency vs MLA (MLA HPs tuned) [primary]"
+      - "Synthetic Palindrome/MQAR/Stack: KDA > GDN; Mamba2 fails all [primary]"
+      - "Ratio ablation valid PPL: 0:1 5.77, 1:1 5.66, 3:1 5.65, 7:1 5.70, 15:1 5.82 [primary]"
+      - "GDN-H (scalar gate) hybrid below MLA on long ctx (51.2 vs 52.2) -> channel-wise gate matters [primary]"
+      - "Losses: LongBench v2 35.0 vs 36.1, Frames 58.8 vs 60.5, EvalPlus [primary]"
+    speed_evidence:
+      - "Constrained-DPLR chunk kernel ~2x faster than general DPLR (batch 1, 16 heads, <=64k) [primary]"
+      - "48B-A3B: prefill 2.3x@512k, 2.9x@1M vs MLA; batch-1 TPOT ~2.2x@1M; large-batch TPOT 6.3x@1M (1.84 vs 11.48 ms) [primary]"
+      - "3090 Ti est.: K3-size state 6.3 MB/layer fp32; KL-48B 2 MB/layer, 40 MB total -> ~40 us/token at 1 TB/s if not cached [estimate]"
+    trainability_notes: "Requires short conv + sigmoid output gate (ablated). K3 bounds decay (alpha > e^-5) so BF16 tile math is safe and diagonal tiles use tensor cores. Reference code computes in fp32. Prefix caching + spec decode need state checkpoint/replay (K3). FLA Triton kernels (fla-core>=0.4) run on Ampere; FlashKDA (CUTLASS) is K3's production kernel."
+    verified: primary
+
+  - name: GatedMLA_NoPE
+    source_papers: ["arXiv:2510.26692", "Kimi K3 tech report", "HF Kimi-K3 config (mla_use_nope, mla_use_output_gate)"]
+    family: attention.softmax.latent
+    params_formula: "MLA params (02_op_catalog) with d_r rope dims unused for position + d*n_h*d_v (full-rank elementwise sigmoid gate)"
+    flops_per_token_formula: "2*params + 2*n_h*(d_c+d_r)*t + 2*n_h*d_c*t  (absorbed decode; NoPE allows pure MQA form)"
+    state_bytes_per_token_formula: "(d_c + d_r)*b   # 576*2=1152 B/layer/token at bf16 (config keeps rope dim 64 in cache layout)"
+    hyperparams: {n_h: "32 (KL) / 96 (K3)", d_c: 512, d_r: 64, d_n: 128, d_v: 128, d_cq: "none (KL) / 1536 (K3)", gate: "sigmoid(W_g x) elementwise, no pre-norm (K3)", position: NoPE}
+    max_scale_trained: {params: 2.78e12, active_params: 1.042e11, tokens: "undisclosed"}
+    quality_evidence:
+      - "NoPE vs RoPE in KDA hybrid MLA layers: 128k avg 54.5 vs 51.8 [primary]"
+      - "K3 trains 8K->1M with NoPE and no positional modification [primary]"
+    speed_evidence: ["NoPE -> converts to MQA at inference; no YaRN retuning [primary]"]
+    trainability_notes: "Only safe when paired with position-aware local/recurrent layers (KDA). K3 keeps attention output in FP32 during training to remove flash-attention rounding bias. Final layer always global."
+    verified: primary
+
+  - name: BlockAttnRes
+    source_papers: ["arXiv:2603.15031", "Kimi K3 report + config attn_res_block_size=12"]
+    family: residual.depth_attention
+    params_formula: "2*d per sublayer (pseudo-query w_l + key RMSNorm gain)"
+    flops_per_token_formula: "~ (N_blk+1)*(2*d + 4*d) per sublayer (score + RMSNorm + weighted sum)"
+    state_bytes_per_token_formula: "0 (decode); prefill keeps N_blk*T*d activations"
+    hyperparams: {N_blk: "~8 (K3: 8 blocks of 12 layers; KL-48B: 9 blocks of 6 sublayers)", query: "static, zero-init (essential)", key_norm: RMSNorm, mixing: softmax}
+    max_scale_trained: {params: 2.78e12, active_params: 1.042e11, tokens: "undisclosed (K3); 1.4e12 for 48B ablation"}
+    quality_evidence:
+      - "Scaling 194M-528M: 1.25x compute (1.692 vs 1.714 at 5.6 PF-days) [primary]"
+      - "48B-A3B 1.4T: GPQA-D 44.4 vs 36.9, MATH 57.1 vs 53.5, HumanEval 62.2 vs 59.1, MMLU-Pro 52.2 = 52.2 [primary]"
+      - "436M ablation: Full 1.737, Block(S=4) 1.746, sigmoid 1.741, no key-norm 1.743, scalar mix 1.749, DenseFormer 1.767, baseline 1.766 [primary]"
+    speed_evidence: ["<2% inference latency, <4% training overhead under PP; per-layer I/O 5.5d vs 3d [primary]"]
+    trainability_notes: "Zero-init queries start as uniform averaging. Bounded hidden magnitudes vs PreNorm dilution. Optimal depth shifts deeper (d/L ~45)."
+    verified: primary
+
+  - name: LowRankAttnRes
+    source_papers: ["arXiv:2607.09694 (independent, not Moonshot)"]
+    family: residual.depth_attention
+    params_formula: "r + d per sublayer"
+    flops_per_token_formula: "(N_blk+1)*(2*r + 2*d)"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {r: "d/8..d/4 (best r=128 at d=1024)", N_blk: 8}
+    max_scale_trained: {params: 4.0e9, active_params: 4.0e9, tokens: 2.0e10}
+    quality_evidence: ["0.5B: 2.944 vs AttnRes 2.973 vs baseline 2.997; 4B: 2.706 vs 2.738 [primary]"]
+    speed_evidence: ["-44% AttnRes FLOPs; +1.5-3% end-to-end throughput [primary]"]
+    trainability_notes: "Small scale only; r=16 worse."
+    verified: primary
+
+  - name: StableLatentMoE
+    source_papers: ["Kimi K3 tech report", "HF Kimi-K3 config (routed_expert_hidden_size=3584, latent_moe_use_norm)"]
+    family: channel_mixer.moe.latent
+    params_formula: "2*d*d_lat + E*3*d_lat*f_e + s*3*d*f_s + d*E (router)"
+    flops_per_token_formula: "2*(2*d*d_lat + k*3*d_lat*f_e + s*3*d*f_s + d*E)"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {d: 7168, d_lat: 3584, E: 896, k: 16, s: 2, f_e: 3072, norm: "RMSNorm between expert sum and W_up (the 'stable' fix)", router: "sigmoid + Quantile Balancing bias (1000-bin histogram)"}
+    max_scale_trained: {params: 2.78e12, active_params: 1.042e11, tokens: "undisclosed"}
+    quality_evidence: ["Without the RMSNorm the 4-matmul routed chain 'produces exploding internal activations' at 2.8T; with it 'consistently improves' val loss (no numbers) [primary]"]
+    speed_evidence: ["Latent down-proj + router fused into one GEMM [primary]"]
+    trainability_notes: "Sign-step aux-free bias oscillates at ~1e3 experts -> Quantile Balancing. Batch-1 3090 Ti: expert weight bytes dominate; latent halves per-expert bytes at fixed f_e."
+    verified: primary
+
+  - name: SiTU_GLU
+    source_papers: ["Kimi K3 tech report (Eq. 12, App. B)", "HF Kimi-K3 config activation_situ_beta=4, activation_situ_linear_beta=25"]
+    family: channel_mixer.activation
+    params_formula: "same as SwiGLU: 3*d*f"
+    flops_per_token_formula: "6*d*f + ~10*f (two tanh + sigmoid)"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {beta1: 4, beta2: 25, form: "beta1*tanh(g/beta1)*sigmoid(g) * beta2*tanh(u/beta2); |out| <= 100"}
+    max_scale_trained: {params: 2.78e12, active_params: 1.042e11, tokens: "undisclosed"}
+    quality_evidence: ["Chosen over hard clamp to keep gradients; no numbers [primary]"]
+    speed_evidence: ["Elementwise; fusable into GLU epilogue"]
+    trainability_notes: "Bounded activations for MXFP4/FP8 QAT. Related: Step-3.5 swiglu_limits (clamp 7/16 on deep layers), MiniMax-M3 swigluoai alpha=1.702 limit=7."
+    verified: primary
+
+  - name: MuonClip
+    source_papers: ["arXiv:2507.20534", "arXiv:2502.16982"]
+    family: training.optimizer
+    params_formula: "0"
+    flops_per_token_formula: "0 (per-step Newton-Schulz 5 iters, coeffs 3.4445,-4.7750,2.0315)"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {tau: 100, alpha: 0.5, update_rms: "0.2*sqrt(max(A,B))", weight_decay: 0.1, momentum: 0.95, K3: "per-head Newton-Schulz on Q/K/V"}
+    max_scale_trained: {params: 2.78e12, active_params: 1.042e11, tokens: 1.55e13}
+    quality_evidence: ["Muon ~52% of AdamW FLOPs (dense scaling) [primary]", "K2 15.5T tokens zero loss spikes; 12.7% heads clipped in first 70k steps then inactive [primary]", "Muon-pretrain + AdamW-SFT loses (MMLU 50.2 vs 55.7) [primary]"]
+    speed_evidence: ["Distributed Muon comm 1-1.25x AdamW [primary]"]
+    trainability_notes: "Needed because QK-norm is impossible with MLA. Step-3.5: Polar-Express NS in bf16 spiked -> fp16."
+    verified: primary
+
+  - name: MoBA
+    source_papers: ["arXiv:2502.13189"]
+    family: attention.sparse.block
+    params_formula: "0 extra"
+    flops_per_token_formula: "proj + 2*n_h*d_h*(t/B_k) + 4*n_h*d_h*k_blk*B_k"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b (+ 2*n_kv*d_h*b/B_k mean keys)"
+    hyperparams: {B_k: "512 (scaling) / 4096 (1M)", k_blk: "3 incl. current / 12", full_layers: "last 3 kept full"}
+    max_scale_trained: {params: 8.0e9, active_params: 8.0e9, tokens: "1e11 MoBA CPT on Llama-3.1-8B"}
+    quality_evidence: ["<1e-3 LM loss gap at 8k; trailing-token gap at 32k [primary]", "RULER@128k 0.7818 vs 0.7849 full [primary]", "MoBA everywhere -> bad SFT; fixed with last layers full [primary]"]
+    speed_evidence: ["6.5x prefill @1M, 16x @10M; decode in eval used full attention [primary]"]
+    trainability_notes: "Parameter-free gate; mean-pooling coarse. Deployed in Kimi serving (prefill). Superseded in-house by KDA hybrid."
+    verified: primary
+
+  - name: LightningAttention
+    source_papers: ["arXiv:2501.08313", "arXiv:2506.13585", "HF MiniMax-Text-01 / M1 config", "MiniMax M2 blog"]
+    family: linear_attention.decay
+    params_formula: "3*d*n_h*d_h + d*n_h*d_h (sigmoid out gate) + n_h*d_h*d"
+    flops_per_token_formula: "2*params + 4*n_h*d_h*d_h"
+    state_bytes_per_token_formula: "0"
+    fixed_state_bytes_formula: "n_h*d_h*d_h*b_s   # 64*128*128*4 = 4 MiB/layer"
+    hyperparams: {n_h: 64, d_h: 128, block: 256, decay: "fixed per-head, layer-dependent (kernel only)", qkv_act: SiLU, out: "RMSNorm + sigmoid gate", ratio: "7 lightning : 1 softmax(GQA-8, half RoPE)", norm: "DeepNorm PostNorm alpha=3.557"}
+    max_scale_trained: {params: 4.56e11, active_params: 4.59e10, tokens: "~1.14e13 + 7.5e12 CPT"}
+    quality_evidence:
+      - "70M-7B, 300B tokens: L(C) softmax 3.7087C^-0.0798, lightning 3.5391C^-0.0768, hybrid 3.4797C^-0.0763 [primary]"
+      - "Pure lightning fails NIAH; 'unsuitable for LLMs' [primary]"
+      - "1B NIAH: hybrid-lightning 95.7, hybrid-hgrn2 91.8, hybrid-cosformer2 43.6; SWA(256/512/1024)+1/8 full 46.8/25.7/53.9 [primary]"
+      - "28B-A5B 1T tokens hybrid vs softmax: BBH 32.2 vs 28.2 [primary]"
+      - "M2 blog: 7:1 hybrid had 'clear deficits in complex, multi-hop reasoning' at scale -> abandoned for M2 [primary, no numbers]"
+    speed_evidence: ["~25% of DeepSeek-R1 FLOPs at 100k gen, <50% at 64k [primary]", "Step-3 analysis: M1 KV+state bytes/token at 8K 9.23e8 vs Step-3 2.56e8 -> not decode-cheap at <=32K [primary]"]
+    trainability_notes: "Precision-sensitive state (M2 blog); RL train/infer mismatch fixed by fp32 LM head (corr 0.987->0.997); aggressive context extension -> gradient explosions. Abandoned by MiniMax after M1."
+    verified: primary
+
+  - name: MSA_MiniMax
+    source_papers: ["arXiv:2606.13392", "HF MiniMaxAI/MiniMax-M3 config + card", "github.com/MiniMax-AI/MSA"]
+    family: attention.sparse.block_learned_index
+    params_formula: "GQA params + d*H_idx*d_idx + d*d_idx   (H_idx = n_kv index query heads, 1 shared index key)"
+    flops_per_token_formula: "2*params + 2*H_idx*d_idx*t + 4*n_h*d_h*k_blk*B_k"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b + d_idx*b"
+    hyperparams: {B_k: 128, k_blk: "16 per GQA group (2048 tokens)", score: "max-pool token scores per block", n_h: 64, n_kv: 4, d_idx: 128, forced: "current block only", indexer_training: "KL to detached group-avg main attention, input stop-grad", dense_warmup_tokens: 4.0e10, dense_attn_layers: "first 3 (M3 config)"}
+    max_scale_trained: {params: 4.28e11, active_params: 2.3e10, tokens: "undisclosed (M3); 3e12 for 109B-A6B study"}
+    quality_evidence:
+      - "109B-A6B 3T tokens Full / MSA-PT / MSA-CPT: MMLU 67.0/67.2/66.8, GSM8K 76.2/77.7/73.7, HumanEval 61.0/64.0/57.9, RULER-32K 75.0/77.5/75.7 [primary]"
+      - "Block 32/64/128 at fixed tokens: RULER-32K 66.1/65.3/64.6 [primary]"
+      - "No forced sink/local: RULER-32K 61.5 vs 65.8 forced [primary]"
+      - "FLOP-matched SWA selector worse agent PPL than MSA [primary]"
+    speed_evidence: ["28.4x attention FLOPs reduction @1M; 14.2x prefill / 7.6x decode vs GQA on H800 [primary]", "M3 vs M2 @1M: 9x prefill, 15x decode [primary card]", "Kernels SM100-only [primary]"]
+    trainability_notes: "From-scratch (PT) >= dense; CPT conversion slightly worse. KL without detach diverges; no warmup -> entropy collapse. Indexer O(t) remains."
+    verified: primary
+
+  - name: MFA
+    source_papers: ["arXiv:2412.19255", "arXiv:2507.19427", "HF stepfun-ai/step3 config"]
+    family: attention.softmax.factorized
+    params_formula: "d*C_q + C_q*n_h*d_h + 2*d*d_h + n_h*d_h*d"
+    flops_per_token_formula: "2*params + 4*n_h*d_h*t"
+    state_bytes_per_token_formula: "2*d_h*b   # Step-3: 2*256*2 = 1024 B/layer bf16 (512 at fp8)"
+    decode_arith_intensity: "2*n_h/b -> 128 at fp8, 64 at bf16 (3090 Ti ridge ~80 fp32acc/160 fp16acc)"
+    hyperparams: {n_h: 64, n_kv: 1, d_h: 256, C_q: 2048, rope: "standard (no decoupling needed)"}
+    max_scale_trained: {params: 3.21e11, active_params: 3.8e10, tokens: "undisclosed (Step-3)"}
+    quality_evidence: ["7B-A1.2B 1T tokens: avg MHA 49.0, MFA 49.9; KV -87.5% [primary]", "1B: PPL MFA 6.35 vs MHA 6.41 [primary]"]
+    speed_evidence: ["Step-3 decode attention cost A800 $0.040 vs DSv3 $0.114 per 1M tok @8K; attn layer 531us vs GQA 791us (A800) [primary]"]
+    trainability_notes: "Step-3 later models (3.5/3.7 Flash) dropped MFA for GQA-8 + SWA (use_mfa=false)."
+    verified: primary
+
+  - name: MFA_KR
+    source_papers: ["arXiv:2412.19255"]
+    family: attention.softmax.factorized
+    params_formula: "MFA - d*d_h + d_h*d_h + d_h"
+    flops_per_token_formula: "2*params + 4*n_h*d_h*t"
+    state_bytes_per_token_formula: "d_h*b"
+    hyperparams: {value_from_key: "S_v = (I + diag(alpha) N) S_k, alpha zero-init"}
+    max_scale_trained: {params: 6.9e9, active_params: 1.2e9, tokens: 1.0e12}
+    quality_evidence: ["7B MoE avg 48.0 vs MHA 49.0 at -93.7% KV; 1B PPL 6.45 vs MHA 6.41; ungated variants unstable (7.88) [primary]"]
+    speed_evidence: ["Halves MFA KV bytes"]
+    trainability_notes: "Zero-init gate required. Not used in a production model."
+    verified: primary
+
+  - name: HeadGatedSWA_S3F1
+    source_papers: ["arXiv:2602.10604", "HF stepfun-ai/Step-3.5-Flash, Step-3.7-Flash, Step-5-Preview configs"]
+    family: attention.softmax.local_global_hybrid
+    params_formula: "GQA params with n_h_swa > n_h_full + d*n_h (head-wise gate)"
+    flops_per_token_formula: "2*params + 4*n_h*d_h*min(t,W) (SWA) | 4*n_h*d_h*t (full)"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b on full layers only"
+    fixed_state_bytes_formula: "2*n_kv*d_h*b*W on SWA layers"
+    hyperparams: {ratio: "3 SWA : 1 full (+ leading full)", W: 512, n_h_swa: 96, n_h_full: 64, n_kv: 8, d_h: 128, gate: "sigmoid(w^T x) per head", rope: "SWA full-dim theta 1e4; full partial 0.5 theta 5e6", Step5: "72 SWA + 23 full, d_h 192, n_kv 4, full layers sparse (CSA-block indexer top-512)"}
+    max_scale_trained: {params: 6.0e11, active_params: 2.7e10, tokens: "1.76e13 (Step-3.5, 196B-A11B); Step-5 undisclosed"}
+    quality_evidence:
+      - "30B-A3B 1.4T: FFFF 54.1 / S1F1 54.6 / S3F1 53.6 / S3F1+heads 55.7 pretrain avg; S3F1 BBH -4.3 without extra heads [primary]"
+      - "Head-wise gate 64.4 vs sink token 62.5 avg (100B-A10B) [primary]"
+      - "MRCR-8needle 28.8 (weak multi-needle recall) [primary]"
+    speed_evidence: ["Relative decode attention FLOPs S3F1 1.00 vs FFFF 2.68; 96 SWA heads +1-2% decode [primary]", "~170 tok/s on Hopper (OpenRouter) [primary]"]
+    trainability_notes: "Trained from scratch (contrast M2 failed SWA CPT). Chosen over linear for spec-decode tree verification. Needed SwiGLU activation clipping in deep layers (expert blow-up)."
+    verified: primary
+
+  - name: MTP_SWA_Heads
+    source_papers: ["arXiv:2602.10604", "HF Step-3.5-Flash config num_nextn_predict_layers=3", "HF MiniMax-M2 (3 MTP modules), M3 (7)"]
+    family: head.mtp
+    params_formula: "per head: SWA attention + dense FFN (~0.27B each at d=4096)"
+    flops_per_token_formula: "2*params per draft token"
+    state_bytes_per_token_formula: "0 beyond W window"
+    hyperparams: {heads: "3 (Step-3.5, M2) / 7 (M3)", training: "MTP-1 trained, 2-3 cloned+finetuned; loss weight 0.3 then 0.1"}
+    max_scale_trained: {params: 1.98e11, active_params: 1.3e10, tokens: 1.76e13}
+    quality_evidence: ["No acceptance numbers published [primary]"]
+    speed_evidence: ["K3 uses 1 MTP layer as EAGLE-3 drafter unrolled 7 steps [primary]"]
+    trainability_notes: "SWA in the draft head keeps draft state O(W)."
+    verified: primary
+
+  - name: QKClip_free_QKNorm_GQA_M2
+    source_papers: ["HF MiniMaxAI/MiniMax-M2 config", "MiniMax M2 blog"]
+    family: attention.softmax.gqa
+    params_formula: "d*n_h*d_h + 2*d*n_kv*d_h + n_h*d_h*d + 2*d_h (qk-norm)"
+    flops_per_token_formula: "2*params + 4*n_h*d_h*t"
+    state_bytes_per_token_formula: "2*n_kv*d_h*b   # 4096 B/layer; 62 layers -> 248 KiB/token"
+    hyperparams: {n_h: 48, n_kv: 8, d_h: 128, rotary_dim: 64, qk_norm: per_layer, layers: 62}
+    max_scale_trained: {params: 2.3e11, active_params: 1.0e10, tokens: "undisclosed"}
+    quality_evidence: ["MiniMax chose it over the 7:1 lightning hybrid and over SWA-CPT for M2/M2.1/M2.5/M2.7 [primary]"]
+    speed_evidence: ["3090 Ti: 32 GB KV at 128k -> infeasible [estimate]"]
+    trainability_notes: "Baseline 'safe' choice; the reference against which hybrids must be judged."
+    verified: primary
+
+  - name: DeepNormPostNorm
+    source_papers: ["arXiv:2501.08313", "HF MiniMax-Text-01 config (postnorm, alpha 3.5566)"]
+    family: norm.residual
+    params_formula: "d per sublayer"
+    flops_per_token_formula: "~5*d"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {alpha: "(2N)^0.25", beta_init: "(8N)^-0.25"}
+    max_scale_trained: {params: 4.56e11, active_params: 4.59e10, tokens: "~1.9e13 incl. M1 CPT"}
+    quality_evidence: ["60B-A9.3B 500B tokens PostNorm vs PreNorm: MMLU 50.2 vs 43.9, GSM8K 16.8 vs 12.2 [primary]"]
+    speed_evidence: []
+    trainability_notes: "MiniMax dropped it in M2 (Gemma-style norm in M3). AttnRes addresses the same PreNorm dilution."
+    verified: primary
+
+  - name: FP32_LMHead
+    source_papers: ["arXiv:2506.13585"]
+    family: head.lm
+    params_formula: "d*V"
+    flops_per_token_formula: "2*d*V (fp32 accumulation/outputs)"
+    state_bytes_per_token_formula: "0"
+    hyperparams: {}
+    max_scale_trained: {params: 4.56e11, active_params: 4.59e10, tokens: "7.5e12 CPT + RL"}
+    quality_evidence: ["Train/infer prob correlation 0.987 -> 0.997; enabled RL reward growth [primary]"]
+    speed_evidence: ["Batch-1: fp32 logits only; weights can stay bf16"]
+    trainability_notes: "Kept unquantized in K2/K3/M2 configs (lm_head excluded from quantization)."
+    verified: primary

@@ -1,0 +1,510 @@
+<title>3090 Ti Decode Scope</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: an instrument page. Controls bar, then one "lane" per model: identity + live chip view on the left, a shared
+   time axis on the right (kernel strip, three SM×time heatmaps, DRAM trace). Side-by-side table and time budget below. */
+:root {
+  --bg: #f4f6f9; --panel: #ffffff; --ink: #11151b; --ink2: #464e5b; --muted: #77808f; --rule: #dde2ea; --grid: #edf0f4;
+  --cuda: #2a78d6; --tensor: #eb6834; --mem: #1baf7a;
+  --f-gemv: #eda100; --f-gdn: #6250d6; --f-attn: #e87ba4; --f-head: #008300; --f-draft: #e34948; --f-misc: #a3a9b3; --f-mem: #1d7a8c;
+  --g-attn: #e87ba4; --g-gdn: #b9b2ee;
+  --play: #11151b; --tag: #eef1f6;
+  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1216; --panel: #161a20; --ink: #e8ecf2; --ink2: #b3bcc9; --muted: #7d8695; --rule: #29303a; --grid: #1e232a;
+  --cuda: #3987e5; --tensor: #d95926; --mem: #199e70;
+  --f-gemv: #c98500; --f-gdn: #9085e9; --f-attn: #d55181; --f-head: #1e9a1e; --f-draft: #e66767; --f-misc: #6c7380; --f-mem: #3aa6ba;
+  --g-attn: #d55181; --g-gdn: #4a4486; --play: #e8ecf2; --tag: #1e242c; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f1216; --panel: #161a20; --ink: #e8ecf2; --ink2: #b3bcc9; --muted: #7d8695; --rule: #29303a; --grid: #1e232a;
+  --cuda: #3987e5; --tensor: #d95926; --mem: #199e70;
+  --f-gemv: #c98500; --f-gdn: #9085e9; --f-attn: #d55181; --f-head: #1e9a1e; --f-draft: #e66767; --f-misc: #6c7380; --f-mem: #3aa6ba;
+  --g-attn: #d55181; --g-gdn: #4a4486; --play: #e8ecf2; --tag: #1e242c; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-ui); font-size: 14px; line-height: 1.45;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 48px }
+.wrap { max-width: 1440px; margin: 0 auto; display: grid; gap: 18px }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(26px, 3.4vw, 38px); letter-spacing: -0.01em; margin: 0; text-wrap: balance }
+h2 { font-family: var(--font-display); font-weight: 600; font-size: 19px; margin: 0; text-wrap: balance }
+.lede { color: var(--ink2); max-width: 78ch; margin: 6px 0 0 }
+.num { font-family: var(--font-data); font-variant-numeric: tabular-nums }
+.eyebrow { font-family: var(--font-data); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
+/* controls */
+.bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); padding-block: 10px;
+  border-bottom: 1px solid var(--rule); display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg) }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 7px; overflow: hidden; background: var(--panel) }
+.seg button { font: inherit; font-size: 13px; color: var(--ink2); background: none; border: 0; padding: 6px 11px; cursor: pointer }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg) }
+.seg button:focus-visible, .btn:focus-visible, input:focus-visible, label.lanechk:focus-within { outline: 2px solid var(--cuda); outline-offset: 2px }
+.btn { font: inherit; font-size: 13px; border: 1px solid var(--rule); background: var(--panel); color: var(--ink); border-radius: 7px; padding: 6px 12px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center }
+.scrub { display: flex; align-items: center; gap: 10px; flex: 1 1 280px; min-width: 0 }
+.scrub input { flex: 1; min-width: 0; accent-color: var(--ink) }
+.clock { font-family: var(--font-data); font-size: 13px; min-width: 11ch; text-align: right }
+.lanes-pick { display: flex; flex-wrap: wrap; gap: 6px }
+label.lanechk { font-size: 12px; border: 1px solid var(--rule); border-radius: 999px; padding: 3px 10px 3px 7px; display: inline-flex; gap: 5px; align-items: center; background: var(--panel); cursor: pointer }
+label.lanechk input { margin: 0 }
+/* legend */
+.legend { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 12px; color: var(--ink2); align-items: center }
+.legend .k { display: inline-flex; align-items: center; gap: 6px }
+.ramp { width: 64px; height: 10px; border-radius: 2px; border: 1px solid var(--rule) }
+.sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block }
+/* lanes */
+.lane { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; display: grid; grid-template-columns: 300px minmax(0, 1fr); overflow: hidden }
+.lane[hidden] { display: none !important }
+.info { padding: 14px 16px; border-right: 1px solid var(--rule); display: grid; gap: 10px; align-content: start; min-width: 0 }
+.role { display: inline-block; font-family: var(--font-data); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; background: var(--tag); color: var(--ink2); border-radius: 4px; padding: 2px 6px; width: max-content }
+.name { font-family: var(--font-display); font-weight: 600; font-size: 17px; line-height: 1.2 }
+.big { display: flex; gap: 18px; align-items: baseline; flex-wrap: wrap }
+.big b { font-family: var(--font-data); font-weight: 500; font-size: 26px; letter-spacing: -0.02em }
+.big span { font-size: 12px; color: var(--muted) }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12px }
+.kv dt { color: var(--muted) } .kv dd { margin: 0; font-family: var(--font-data); font-variant-numeric: tabular-nums; text-align: right }
+.glyph { width: 100%; height: 40px; display: block }
+.chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px }
+.chip { display: grid; gap: 3px; min-width: 0 } .chip canvas { width: 100%; aspect-ratio: 12 / 7; display: block; border-radius: 3px }
+.chip span { font-size: 10.5px; color: var(--muted); font-family: var(--font-data) }
+.state { font-size: 12px; color: var(--ink2); min-height: 2.6em; font-family: var(--font-data) }
+.tl { position: relative; padding: 10px 12px 4px; min-width: 0 }
+.scroller { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin }
+.spacer { position: relative }
+.stick { position: sticky; left: 0; width: max-content }
+.stick canvas { display: block }
+.stick .ovl { position: absolute; left: 0; top: 0; pointer-events: none }
+.knobs { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; font-size: 12.5px; color: var(--ink2) }
+.knob { display: flex; align-items: center; gap: 8px; min-width: 0 }
+.knob input[type=range] { width: 150px; accent-color: var(--ink) }
+.knob output { font-family: var(--font-data); font-size: 12px; color: var(--ink); min-width: 15ch }
+.knob label { white-space: nowrap }
+.tip { position: fixed; z-index: 20; pointer-events: none; background: var(--panel); color: var(--ink); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; font-size: 12px; box-shadow: 0 6px 18px rgba(0,0,0,.14); max-width: 320px }
+.tip b { font-family: var(--font-data); font-weight: 500 }
+/* tables */
+.card { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 16px; display: grid; gap: 12px; min-width: 0 }
+.tablewrap { overflow-x: auto }
+table { border-collapse: collapse; width: 100%; font-size: 13px; min-width: 980px }
+th, td { padding: 7px 10px; border-bottom: 1px solid var(--rule); text-align: right; white-space: nowrap }
+th { font-weight: 500; color: var(--muted); font-size: 11.5px }
+th:first-child, td:first-child { text-align: left }
+td.num { font-family: var(--font-data) }
+.meter { display: inline-block; width: 54px; height: 6px; background: var(--grid); border-radius: 3px; vertical-align: middle; margin-left: 6px; overflow: hidden }
+.meter i { display: block; height: 100% }
+.budget { display: grid; gap: 8px }
+.brow { display: grid; grid-template-columns: 210px minmax(0, 1fr) 80px; gap: 10px; align-items: center; font-size: 12.5px }
+.bbar { height: 16px; display: flex; border-radius: 3px; overflow: hidden; background: var(--grid) }
+.bbar i { display: block; height: 100% }
+.notes { color: var(--ink2); font-size: 13px; max-width: 92ch; display: grid; gap: 6px }
+.notes p { margin: 0 }
+@media (max-width: 900px) {
+  .lane { grid-template-columns: minmax(0, 1fr) } .info { border-right: 0; border-bottom: 1px solid var(--rule) }
+  .brow { grid-template-columns: 120px minmax(0, 1fr) 64px }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">RTX 3090 Ti · GA102 · 84 SMs · 1,860 MHz · int8 weights · 4,096-token context</div>
+    <h1>3090 Ti Decode Scope</h1>
+    <p class="lede">Six model shapes decode the same token on one RTX 3090 Ti. Each lane shows every streaming multiprocessor (SM) over time: how busy its CUDA cores and tensor cores are, and how much memory traffic it pulls, plus the card's total DRAM bandwidth. The time axis is shared, so a shorter lane is a faster model. Timings are simulated from real captures; quality is the predictor's estimate for a model of that shape trained like a 2026 Qwen model.</p>
+  </header>
+
+  <div class="bar" role="toolbar" aria-label="Playback and view">
+    <div class="seg" role="group" aria-label="Workload">
+      <button id="sc-plain" aria-pressed="true">Plain decode · 1 token</button>
+      <button id="sc-k3" aria-pressed="false">MTP-3 cycle · verify 4 + 3 drafts</button>
+    </div>
+    <div class="seg" role="group" aria-label="Time axis">
+      <button id="ax-shared" aria-pressed="true">Shared time axis</button>
+      <button id="ax-fit" aria-pressed="false">Fit each lane</button>
+    </div>
+    <button class="btn" id="play" aria-label="Play">▶ Play</button>
+    <div class="scrub"><input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Time"><span class="clock num" id="clock">0 µs</span></div>
+    <div class="lanes-pick" id="pick" aria-label="Models shown"></div>
+  </div>
+
+  <div class="knobs" role="group" aria-label="Detail">
+    <div class="knob"><label for="speed">Playback speed</label><input type="range" id="speed" min="0" max="100" value="77"><output id="speed-out" class="num"></output></div>
+    <div class="knob"><label for="zoom">Zoom timeline</label><input type="range" id="zoom" min="0" max="100" value="0"><output id="zoom-out" class="num"></output></div>
+    <div class="knob"><label for="rowh">Row height</label><input type="range" id="rowh" min="40" max="420" step="2" value="58"><output id="rowh-out" class="num"></output></div>
+    <label class="knob"><input type="checkbox" id="follow" checked> Follow playhead</label>
+  </div>
+
+  <div class="legend" aria-label="Legend">
+    <span class="k"><span class="ramp" id="r-cuda"></span>CUDA-core pipes busy (share of SM issue capacity)</span>
+    <span class="k"><span class="ramp" id="r-tensor"></span>Tensor cores busy</span>
+    <span class="k"><span class="ramp" id="r-mem"></span>Memory traffic per SM, 0–60 GB/s</span>
+    <span class="k">Kernel:
+      <span class="k"><i class="sw" style="background:var(--f-gemv)"></i>weight GEMV</span>
+      <span class="k"><i class="sw" style="background:var(--f-gdn)"></i>GDN state</span>
+      <span class="k"><i class="sw" style="background:var(--f-attn)"></i>attention (KV)</span>
+      <span class="k"><i class="sw" style="background:var(--f-head)"></i>LM head</span>
+      <span class="k"><i class="sw" style="background:var(--f-draft)"></i>MTP draft</span>
+      <span class="k"><i class="sw" style="background:var(--f-mem)"></i>memory layer</span>
+      <span class="k"><i class="sw" style="background:var(--f-misc)"></i>other</span></span>
+  </div>
+
+  <section id="lanes" style="display:grid; gap:14px" aria-label="Model lanes"></section>
+
+  <section class="card" aria-labelledby="h-cmp">
+    <h2 id="h-cmp">Predicted vs measured: the op-best shape on the card</h2>
+    <p class="lede" style="margin:0">Same shape as the op-model pick (96 layers × 2,944 wide, attention every 6), random weights, our kernels today, 4,096-token context, 1,860 MHz. Streams, loops and the memory layer are not in the runner yet, so they are left out on both sides.</p>
+    <div class="tablewrap"><table id="cmp"></table></div>
+    <h2 style="margin-top:6px">What to fix, ranked by measured or modelled time per cycle</h2>
+    <div class="tablewrap"><table id="fixes"></table></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-side">
+    <h2 id="h-side">Side by side</h2>
+    <div class="tablewrap"><table id="tbl"></table></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-budget">
+    <h2 id="h-budget">Where the time goes</h2>
+    <div class="legend" id="budget-legend"></div>
+    <div class="budget" id="budget"></div>
+  </section>
+
+  <section class="notes" aria-label="Method">
+    <p><b>How it is made.</b> Each model is a Qwen3.5-style hybrid: GDN linear-attention layers with a full-attention layer every k layers, a gated FFN and one MTP draft head. Its decode step is assembled kernel by kernel from a real capture of Qwen3.5-4B on this card, with every kernel's grid, bytes and loop length rescaled to the model's widths. The GPU·viz simulator, fitted on 0.8B, 2B and 4B captures, then times every wave of thread blocks and places it on SMs in the card's measured dispatch order. Checked on models it never saw, the plain step lands within 3–7% and the MTP cycle within 10%.</p>
+    <p><b>What the colours mean.</b> CUDA and tensor values are the share of an SM's issue capacity a kernel's thread blocks occupy, from instruction counts in the exact compiled kernels. Memory per SM is the bytes a block streams divided by its run time. The DRAM trace sums all SMs against the 1,008 GB/s datasheet peak; the dashed line is the 930 GB/s this card sustains in practice.</p>
+    <p><b>Where the shapes come from.</b> An 8-hour search scored <span id="nsearch"></span> candidate shapes on simulated speed and predicted quality; the lanes are picks from its Pareto front. The predictor favours very deep, narrow models, which sit at the edge of the shapes it was trained on, so treat their quality numbers as the model's opinion, not a measurement.</p>
+  </section>
+</div>
+<div class="tip" id="tip" hidden></div>
+
+<script type="application/json" id="data">__DATA__</script>
+<script>
+(() => {
+const D = JSON.parse(document.getElementById('data').textContent);
+const M = D.meta, SMS = 84, DISP = M.dispatch;
+const RANK = new Array(SMS); DISP.forEach((sm, i) => RANK[sm] = i);   // dispatch position of each SM within a wave
+// chip layout: one row per GPC, SMs in id order
+const GPC_ROWS = Array.from({length: 7}, () => []);
+for (let s = 0; s < SMS; s++) GPC_ROWS[M.gpc_of[s]].push(s);
+const ROW_OF = new Array(SMS); let rr = 0;                            // heatmap row: grouped by GPC
+GPC_ROWS.forEach(row => row.forEach(s => ROW_OF[s] = rr++));
+const FAMS = [['gemv', 'weight GEMV / FFN'], ['gdn', 'GDN layer'], ['attn', 'attention layer'], ['head', 'LM head'], ['draft', 'MTP draft'], ['mem', 'memory layer'], ['misc', 'other']];
+const CH = ['cuda', 'tensor', 'mem'];
+let state = { sc: 'plain', axis: 'shared', t: 0, playing: false, zoom: 1, rate: 0, follow: true, shown: new Set(['parent', 'op-best', 'op-pred', 'op-meas0', 'op-meas'].filter(k => D.lanes.some(l => l.key === k))) };
+try { const s = JSON.parse(localStorage.getItem('scope-shown-v2') || 'null'); if (Array.isArray(s) && s.length) state.shown = new Set(s); } catch (e) {}
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function hex2rgb(h) { h = h.replace('#', ''); if (h.length === 3) h = h.split('').map(c => c + c).join(''); const n = parseInt(h, 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+let PAL = {};
+function readPalette() {
+  PAL = { panel: hex2rgb(css('--panel')), grid: hex2rgb(css('--grid')), ink: css('--ink'), muted: css('--muted'), rule: css('--rule'), play: css('--play') };
+  CH.forEach(c => PAL[c] = hex2rgb(css('--' + c)));
+  FAMS.forEach(([f]) => PAL['f-' + f] = css('--f-' + f));
+  PAL.gAttn = css('--g-attn'); PAL.gGdn = css('--g-gdn');
+  CH.forEach(c => { const el = document.getElementById('r-' + c); el.style.background = `linear-gradient(90deg, rgb(${PAL.grid}), rgb(${PAL[c]}))`; });
+}
+function ramp(c, v) {              // surface -> channel hue, gamma lifts low values
+  const t = Math.pow(Math.max(0, Math.min(1, v)), 0.55), a = PAL.grid, b = PAL[c];
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+}
+const ctasOn = (n, sm) => Math.floor(n / SMS) + (RANK[sm] < n % SMS ? 1 : 0);
+function smValues(w, sm) {          // [cuda, tensor, mem(0..1)] of one wave on one SM
+  const c = ctasOn(w[2], sm); if (!c) return null;
+  return [Math.min(1, c * w[3]), Math.min(1, c * w[4]), Math.min(1, c * w[5] / M.sm_bw_ref_gbs)];
+}
+const fmtUs = us => us >= 1000 ? (us / 1000).toFixed(2) + ' ms' : Math.round(us) + ' µs';
+const run = l => l.runs[state.sc];
+const visible = () => D.lanes.filter(l => state.shown.has(l.key));
+const tMax = () => Math.max(...visible().map(l => run(l).step_us), 1);
+
+// ---------------------------------------------------------------- lanes DOM
+const lanesEl = document.getElementById('lanes'), pickEl = document.getElementById('pick');
+const LANE = {};
+D.lanes.forEach(l => {
+  const a = l.arch;
+  const el = document.createElement('article'); el.className = 'lane'; el.setAttribute('aria-label', l.label);
+  el.innerHTML = `<div class="info">
+      <span class="role">${l.key === 'parent' ? 'baseline' : l.key === 'small' ? 'reference' : l.key === 'op-best' ? 'op-model pick · megakernel' : l.key === 'op-pred' ? 'predicted · today\'s kernels' : l.key.startsWith('op-meas') ? 'measured on the card' : 'search pick'}</span>
+      <div class="name">${l.label}</div>
+      <div class="big"><div><b class="tok">–</b> <span>tok/s</span></div><div><b>${l.q_mean8.toFixed(1)}</b> <span>predicted quality</span></div></div>
+      <dl class="kv">
+        <dt>Shape</dt><dd>${a.L} layers × ${a.d} wide</dd>
+        <dt>Full attention</dt><dd>every ${a.k_attn === 1 ? 'layer' : a.k_attn + ' layers'} · ${a.nq}q/${a.nkv}kv × ${a.hd}</dd>
+        <dt>GDN heads</dt><dd>${a.nk} key / ${a.nv} value</dd>
+        <dt>FFN · vocab</dt><dd>${a.dff} · ${Math.round(a.vocab / 1024)}k ${a.tied ? 'tied' : 'untied'}</dd>
+        <dt>Params · VRAM</dt><dd>${l.params_b.toFixed(2)} B · ${l.vram_gb.toFixed(1)} GB</dd>
+        <dt>MMLU-Pro (pred.)</dt><dd>${l.q.pool_mmlu_pro == null ? '–' : l.q.pool_mmlu_pro.toFixed(1)}</dd>
+      </dl>
+      ${l.extra ? `<div class="state" style="min-height:0">${l.extra}</div>` : ''}
+      <canvas class="glyph" aria-label="Layer stack: bar height is hidden width, pink bars are full-attention layers"></canvas>
+      <div class="chips">${CH.map(c => `<div class="chip"><canvas data-ch="${c}" width="120" height="70" aria-label="${c} per SM at the playhead"></canvas><span>${c === 'cuda' ? 'CUDA' : c === 'tensor' ? 'Tensor' : 'Memory'}</span></div>`).join('')}</div>
+      <div class="state" aria-live="off"></div>
+    </div>
+    <div class="tl"><div class="scroller"><div class="spacer"><div class="stick"><canvas class="base"></canvas><canvas class="ovl"></canvas></div></div></div></div>`;
+  lanesEl.appendChild(el);
+  LANE[l.key] = { el, l, base: el.querySelector('canvas.base'), ovl: el.querySelector('canvas.ovl'), glyph: el.querySelector('canvas.glyph'),
+    scroller: el.querySelector('.scroller'), spacer: el.querySelector('.spacer'),
+    chips: [...el.querySelectorAll('.chip canvas')], stateEl: el.querySelector('.state'), tokEl: el.querySelector('.tok') };
+  const lab = document.createElement('label'); lab.className = 'lanechk';
+  lab.innerHTML = `<input type="checkbox" id="show-${l.key}" ${state.shown.has(l.key) ? 'checked' : ''}> ${l.label}`;
+  lab.querySelector('input').addEventListener('change', e => { e.target.checked ? state.shown.add(l.key) : state.shown.delete(l.key); if (!state.shown.size) { state.shown.add(l.key); e.target.checked = true; }
+    try { localStorage.setItem('scope-shown-v2', JSON.stringify([...state.shown])); } catch (er) {} layout(); });
+  pickEl.appendChild(lab);
+});
+document.getElementById('nsearch').textContent = (M.search.evaluated / 1e6).toFixed(2) + ' million';
+
+// ---------------------------------------------------------------- geometry
+const ROWS = { strip: 16, gap: 6, band: 58, dram: 44, axis: 18, label: 58 };
+function laneHeight() { return ROWS.strip + ROWS.gap + 3 * (ROWS.band + ROWS.gap) + ROWS.dram + ROWS.axis; }
+function sizeCanvas(cv, w, h) { const r = devicePixelRatio || 1; cv.width = Math.round(w * r); cv.height = Math.round(h * r); cv.style.width = w + 'px'; cv.style.height = h + 'px'; const g = cv.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); return g; }
+
+function laneSpan(R) { return state.axis === 'shared' ? tMax() : R.step_us; }
+function setLaneWidth(L) {          // the spacer is zoom x the visible width; the sticky canvas shows one window of it
+  const W = L.scroller.clientWidth, H = laneHeight(), pw = W - ROWS.label - 4;
+  L.spacer.style.width = (ROWS.label + 4 + pw * state.zoom) + 'px'; L.spacer.style.height = H + 'px';
+  return { W, H, pw };
+}
+function viewOf(L, span) {          // visible time window of a lane from its scroll position
+  const pwz = (L.scroller.clientWidth - ROWS.label - 4) * state.zoom;
+  const v0 = Math.max(0, Math.min(1, L.scroller.scrollLeft / Math.max(1, pwz))) * span;
+  return [v0, Math.min(span, v0 + span / state.zoom)];
+}
+function drawLane(L) {
+  const l = L.l, R = run(l), { W, H, pw } = setLaneWidth(L);
+  const g = sizeCanvas(L.base, W, H); sizeCanvas(L.ovl, W, H);
+  const x0 = ROWS.label, span = laneSpan(R), [v0, v1] = viewOf(L, span), vw = v1 - v0;
+  const X = t => x0 + (t - v0) / vw * pw;
+  L.geo = { x0, pw, span, v0, v1, W, H };
+  g.clearRect(0, 0, W, H);
+  g.font = `10.5px ${css('--font-data')}`; g.textBaseline = 'middle'; g.fillStyle = PAL.muted;
+  // kernel strip
+  let y = 0;
+  g.fillText('kernels', 0, y + ROWS.strip / 2);
+  g.save(); g.beginPath(); g.rect(x0, 0, pw, H); g.clip();
+  R.launches.forEach(k => { if (k.t1 < v0 || k.t0 > v1) return; const a = X(k.t0), b = X(k.t1); g.fillStyle = PAL['f-' + k.fam]; g.fillRect(a, y, Math.max(0.6, b - a - (b - a > 4 ? 1 : 0)), ROWS.strip);
+    if (b - a > 46) { g.fillStyle = LABEL_ON[k.fam]; g.font = `10px ${css('--font-data')}`; g.fillText(k.op.replace('decode.', ''), Math.max(a, x0) + 3, y + ROWS.strip / 2, b - Math.max(a, x0) - 6); } });
+  g.restore(); g.font = `10.5px ${css('--font-data')}`;
+  y += ROWS.strip + ROWS.gap;
+  // heatmaps: accumulate per pixel column with fractional coverage
+  const cols = Math.max(1, Math.round(pw)), bands = CH.map(() => new Float32Array(cols * SMS)), dram = new Float32Array(cols);
+  const usPerCol = vw / cols;
+  R.launches.forEach(k => { if (k.t1 < v0 || k.t0 > v1) return; k.w.forEach(w => {
+    const ws = k.t0 + w[0], we = ws + w[1];
+    if (we < v0 || ws > v1) return;
+    const c0 = Math.max(0, Math.floor((ws - v0) / usPerCol)), c1 = Math.min(cols - 1, Math.floor((we - v0 - 1e-9) / usPerCol));
+    const vals = []; for (let s = 0; s < SMS; s++) vals.push(smValues(w, s));
+    for (let c = c0; c <= c1; c++) {
+      const cs = v0 + c * usPerCol, ce = cs + usPerCol, cov = (Math.min(we, ce) - Math.max(ws, cs)) / usPerCol;
+      if (cov <= 0) continue;
+      dram[c] += cov * w[2] * w[5];
+      for (let s = 0; s < SMS; s++) { const v = vals[s]; if (!v) continue; const i = c * SMS + ROW_OF[s]; bands[0][i] += cov * v[0]; bands[1][i] += cov * v[1]; bands[2][i] += cov * v[2]; }
+    }
+  }); });
+  const names = ['CUDA', 'Tensor', 'Memory'];
+  CH.forEach((ch, bi) => {
+    g.fillStyle = PAL.muted; g.fillText(names[bi], 0, y + 10); g.fillText('84 SMs', 0, y + 24);
+    if (ROWS.band >= 160) GPC_ROWS.forEach((row, gi) => { g.fillText('GPC ' + gi, 0, y + (ROW_OF[row[0]] + row.length / 2) / SMS * ROWS.band); });
+    const img = new ImageData(cols, SMS), d = img.data, arr = bands[bi];
+    for (let c = 0; c < cols; c++) for (let r = 0; r < SMS; r++) { const v = v0 + c * usPerCol < R.step_us ? arr[c * SMS + r] : -1; const p = (r * cols + c) * 4;
+      const rgb = v < 0 ? PAL.panel : ramp(ch, v); d[p] = rgb[0]; d[p + 1] = rgb[1]; d[p + 2] = rgb[2]; d[p + 3] = 255; }
+    const tmp = document.createElement('canvas'); tmp.width = cols; tmp.height = SMS; tmp.getContext('2d').putImageData(img, 0, 0);
+    g.imageSmoothingEnabled = false; g.drawImage(tmp, x0, y, pw, ROWS.band);
+    if (ROWS.band >= 160) { g.fillStyle = PAL.rule; GPC_ROWS.forEach((row, gi) => { if (gi) g.fillRect(x0, y + ROWS_OF_GPC(gi) / SMS * ROWS.band, pw, 1); }); }
+    y += ROWS.band + ROWS.gap;
+  });
+  // DRAM trace
+  const peak = M.dram_peak_gbs, yb = y + ROWS.dram;
+  g.fillStyle = PAL.muted; g.fillText('DRAM', 0, y + 10); g.fillText('GB/s', 0, y + 24);
+  g.strokeStyle = PAL.rule; g.lineWidth = 1; g.beginPath(); g.moveTo(x0, yb + .5); g.lineTo(x0 + pw, yb + .5); g.stroke();
+  g.setLineDash([3, 3]); const ys = yb - 930 / peak * ROWS.dram; g.beginPath(); g.moveTo(x0, ys); g.lineTo(x0 + pw, ys); g.stroke(); g.setLineDash([]);
+  g.fillStyle = PAL.muted; g.fillText('930', x0 + pw - 24, ys - 6);
+  g.beginPath(); g.moveTo(x0, yb);
+  for (let c = 0; c < cols; c++) g.lineTo(x0 + c * pw / cols, yb - Math.min(1.05, dram[c] / peak) * ROWS.dram);
+  g.lineTo(x0 + pw, yb); g.closePath(); const m = PAL.mem; g.fillStyle = `rgba(${m[0]},${m[1]},${m[2]},.35)`; g.fill();
+  g.strokeStyle = `rgb(${m})`; g.beginPath();
+  for (let c = 0; c < cols; c++) { const xx = x0 + c * pw / cols, yy = yb - Math.min(1.05, dram[c] / peak) * ROWS.dram; c ? g.lineTo(xx, yy) : g.moveTo(xx, yy); } g.stroke();
+  y += ROWS.dram;
+  // axis
+  g.fillStyle = PAL.muted; g.textBaseline = 'top';
+  const step = niceStep(vw / 6);
+  for (let t = Math.ceil(v0 / step) * step; t <= v1 + 1e-6; t += step) { const xx = X(t); g.fillRect(xx, y + 2, 1, 4); g.textAlign = xx < x0 + 20 ? 'left' : xx > x0 + pw - 30 ? 'right' : 'center'; g.fillText(fmtUs(t), xx, y + 6); }
+  g.textAlign = 'left';
+  if (R.step_us < v1 && R.step_us > v0) { const xe = X(R.step_us); g.fillStyle = PAL.ink; g.fillRect(xe, 0, 1.5, y); g.textBaseline = 'top'; g.fillText(' done ' + fmtUs(R.step_us), Math.min(xe + 2, x0 + pw - 90), 0); }
+  L.tokEl.textContent = Math.round(R.tok_s).toLocaleString();
+  drawGlyph(L);
+}
+const LABEL_ON = { gemv: '#11151b', gdn: '#ffffff', attn: '#11151b', head: '#ffffff', draft: '#ffffff', mem: '#ffffff', misc: '#11151b' };
+function ROWS_OF_GPC(gi) { return ROW_OF[GPC_ROWS[gi][0]]; }
+function niceStep(x) { const p = Math.pow(10, Math.floor(Math.log10(x))); const m = x / p; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p; }
+function drawGlyph(L) {
+  const l = L.l, cv = L.glyph, W = cv.clientWidth || 260, H = 40, g = sizeCanvas(cv, W, H);
+  const maxd = Math.max(...D.lanes.map(x => x.arch.d)), n = l.layers.length, bw = W / n;
+  l.layers.forEach((t, i) => { const h = 6 + 32 * l.arch.d / maxd; g.fillStyle = t === 'A' ? PAL.gAttn : t === 'M' ? PAL['f-mem'] : PAL.gGdn; g.fillRect(i * bw, H - h, Math.max(1, bw - (bw > 3 ? 1 : 0)), h); });
+}
+
+// ---------------------------------------------------------------- playhead + chips
+function waveAt(R, t) {
+  for (const k of R.launches) if (t >= k.t0 && t < k.t1) { for (const w of k.w) if (t >= k.t0 + w[0] && t < k.t0 + w[0] + w[1]) return [k, w]; return [k, null]; }
+  return [null, null];
+}
+function drawChip(cv, ch, w) {
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height, cw = W / 12, chh = H / 7;
+  g.fillStyle = `rgb(${PAL.panel})`; g.fillRect(0, 0, W, H);
+  GPC_ROWS.forEach((row, r) => row.forEach((sm, j) => { const v = w ? smValues(w, sm) : null; const val = v ? v[CH.indexOf(ch)] : 0;
+    const rgb = ramp(ch, val); g.fillStyle = `rgb(${rgb})`; g.fillRect(j * cw + 1, r * chh + 1, cw - 2, chh - 2); }));
+}
+function frame() {
+  const span = tMax();
+  visible().forEach(l => {
+    const L = LANE[l.key], R = run(l), G = L.geo; if (!G) return;
+    const g = L.ovl.getContext('2d'); const r = devicePixelRatio || 1; g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, G.W, G.H);
+    const tl = state.axis === 'shared' ? state.t : state.t / span * R.step_us;
+    const tt = Math.min(tl, G.span);
+    if (tt >= G.v0 && tt <= G.v1) { const x = G.x0 + (tt - G.v0) / (G.v1 - G.v0) * G.pw; g.fillStyle = PAL.play; g.fillRect(x - .75, 0, 1.5, G.H - ROWS.axis); }
+    const [k, w] = waveAt(R, tl);
+    L.chips.forEach(cv => drawChip(cv, cv.dataset.ch, w));
+    L.stateEl.textContent = tl >= R.step_us ? `finished at ${fmtUs(R.step_us)}; idle until the next token` :
+      k ? `${k.op} · ${k.k}${w ? ` · ${w[2]} blocks` : ''}` : '';
+  });
+  document.getElementById('clock').textContent = fmtUs(state.t);
+  document.getElementById('scrub').value = Math.round(state.t / span * 1000);
+  if (state.follow && state.zoom > 1) followPlayhead();
+}
+function followPlayhead() {         // keep the playhead inside the window: jump so it sits at 20% when it leaves 5-90%
+  const l = visible()[0]; if (!l) return; const L = LANE[l.key], G = L.geo; if (!G) return;
+  const span = tMax(), R = run(l), tl = state.axis === 'shared' ? state.t : state.t / span * R.step_us, vw = G.v1 - G.v0;
+  if (tl >= G.v0 + 0.05 * vw && tl <= G.v0 + 0.9 * vw) return;
+  const v0 = Math.max(0, Math.min(G.span - vw, tl - 0.2 * vw));
+  scrollAllTo(v0 / G.span);
+}
+let last = 0;
+function tick(ts) {
+  if (!state.playing) return;
+  const dt = last ? (ts - last) / 1000 : 0; last = ts;
+  const span = tMax(); state.t += dt * state.rate;          // µs of GPU time per second of playback
+  if (state.t > span) state.t = 0;
+  frame(); requestAnimationFrame(tick);
+}
+const playBtn = document.getElementById('play');
+playBtn.addEventListener('click', () => { state.playing = !state.playing; last = 0; playBtn.textContent = state.playing ? '❚❚ Pause' : '▶ Play'; playBtn.setAttribute('aria-label', state.playing ? 'Pause' : 'Play'); if (state.playing) requestAnimationFrame(tick); });
+document.getElementById('scrub').addEventListener('input', e => { state.t = e.target.value / 1000 * tMax(); frame(); });
+function seg(a, b, key, v1, v2) {
+  const A = document.getElementById(a), B = document.getElementById(b);
+  A.addEventListener('click', () => { state[key] = v1; A.setAttribute('aria-pressed', 'true'); B.setAttribute('aria-pressed', 'false'); layout(); });
+  B.addEventListener('click', () => { state[key] = v2; B.setAttribute('aria-pressed', 'true'); A.setAttribute('aria-pressed', 'false'); layout(); });
+}
+seg('sc-plain', 'sc-k3', 'sc', 'plain', 'k3'); seg('ax-shared', 'ax-fit', 'axis', 'shared', 'fit');
+
+// hover tooltip on the timeline
+const tip = document.getElementById('tip');
+Object.values(LANE).forEach(L => {
+  L.base.addEventListener('mousemove', e => {
+    const G = L.geo; if (!G) return; const rect = L.base.getBoundingClientRect(); const x = e.clientX - rect.left, y = e.clientY - rect.top;
+    if (x < G.x0) { tip.hidden = true; return; }
+    const t = G.v0 + (x - G.x0) / G.pw * (G.v1 - G.v0), R = run(L.l); const [k, w] = waveAt(R, t);
+    if (!k) { tip.hidden = true; return; }
+    const dur = k.t1 - k.t0; const gbs = k.mb * 1e3 / Math.max(dur, 1e-3);
+    let smline = '';
+    const bandTop = ROWS.strip + ROWS.gap;
+    const bi = Math.floor((y - bandTop) / (ROWS.band + ROWS.gap)), within = (y - bandTop) - bi * (ROWS.band + ROWS.gap);
+    if (bi >= 0 && bi < 3 && within <= ROWS.band && w) { const row = Math.min(SMS - 1, Math.floor(within / ROWS.band * SMS)); const sm = ROW_OF.indexOf(row); const v = smValues(w, sm);
+      smline = `<br>SM ${sm} (GPC ${M.gpc_of[sm]}): ${v ? `CUDA ${(v[0] * 100).toFixed(0)}% · tensor ${(v[1] * 100).toFixed(0)}% · ${(v[2] * M.sm_bw_ref_gbs).toFixed(0)} GB/s` : 'idle'}`; }
+    tip.innerHTML = `<b>${k.op}</b> · ${FAMS.find(f => f[0] === k.fam)[1]}<br>${k.k}<br>${dur.toFixed(1)} µs · ${k.ncta} blocks · ${k.mb.toFixed(2)} MB · ${Math.round(gbs)} GB/s` + smline;
+    tip.hidden = false; tip.style.left = Math.min(innerWidth - 330, e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
+  });
+  L.base.addEventListener('mouseleave', () => tip.hidden = true);
+});
+
+// ---------------------------------------------------------------- knobs and scrolling
+const SPEED_MIN = 0.5, SPEED_MAX = 5000;                 // µs of GPU time per second of playback (log scale)
+function readKnobs() {
+  const s = +document.getElementById('speed').value / 100; state.rate = SPEED_MIN * Math.pow(SPEED_MAX / SPEED_MIN, s);
+  const z = +document.getElementById('zoom').value / 100; state.zoom = Math.pow(200, z);
+  ROWS.band = +document.getElementById('rowh').value;
+  const slow = 1e6 / state.rate;
+  document.getElementById('speed-out').textContent = `${state.rate < 10 ? state.rate.toFixed(1) : Math.round(state.rate)} µs/s · ${slow >= 1e5 ? (slow / 1e6).toFixed(1) + ' M' : Math.round(slow / 1e3) + ' k'}× slower`;
+  document.getElementById('zoom-out').textContent = `${state.zoom < 10 ? state.zoom.toFixed(1) : Math.round(state.zoom)}× · ${fmtUs(tMax() / state.zoom)} wide`;
+  document.getElementById('rowh-out').textContent = `${ROWS.band} px · ${(ROWS.band / 84).toFixed(1)} px per SM`;
+}
+let syncing = false, rafPending = false;
+function redrawVisible() { if (rafPending) return; rafPending = true; requestAnimationFrame(() => { rafPending = false; visible().forEach(l => drawLane(LANE[l.key])); frame(); }); }
+function scrollAllTo(frac) {
+  syncing = true;
+  visible().forEach(l => { const s = LANE[l.key].scroller; s.scrollLeft = frac * (s.clientWidth - ROWS.label - 4) * state.zoom; });
+  syncing = false; redrawVisible();
+}
+Object.values(LANE).forEach(L => L.scroller.addEventListener('scroll', () => {
+  if (syncing) return;
+  const pwz = (L.scroller.clientWidth - ROWS.label - 4) * state.zoom, frac = L.scroller.scrollLeft / Math.max(1, pwz);
+  syncing = true;
+  visible().forEach(l => { const o = LANE[l.key]; if (o !== L) o.scroller.scrollLeft = frac * (o.scroller.clientWidth - ROWS.label - 4) * state.zoom; });
+  syncing = false; redrawVisible();
+}, { passive: true }));
+['speed', 'zoom', 'rowh'].forEach(id => document.getElementById(id).addEventListener('input', () => {
+  const before = visible().length ? (() => { const L = LANE[visible()[0].key]; return L.geo ? (L.geo.v0 + L.geo.v1) / 2 / L.geo.span : 0; })() : 0;
+  readKnobs();
+  if (id === 'zoom') {               // zoom around the centre of the current window
+    visible().forEach(l => setLaneWidth(LANE[l.key]));
+    const L = LANE[visible()[0].key], pwz = (L.scroller.clientWidth - ROWS.label - 4) * state.zoom;
+    const vfrac = 1 / state.zoom, start = Math.max(0, Math.min(1 - vfrac, before - vfrac / 2));
+    syncing = true; visible().forEach(o => { LANE[o.key].scroller.scrollLeft = start * pwz; }); syncing = false;
+  }
+  if (id !== 'speed') redrawVisible(); else frame();
+}));
+document.getElementById('follow').addEventListener('change', e => { state.follow = e.target.checked; frame(); });
+
+// ---------------------------------------------------------------- predicted vs measured
+function cmpTables() {
+  const C = D.comparison; if (!C) return;
+  const cats = ['gdn-layer ffn', 'gdn-layer mixer', 'attn-layer ffn', 'attn-layer mixer', 'lm_head', 'drafts', 'other'];
+  const row = (cat, a, b) => { const pa = a.cats[cat] || {}, pb = b.cats[cat] || {}; const m0 = pa.meas_us, m1 = pb.meas_us, pr = pb.pred_us;
+    if (m0 == null && m1 == null) return '';
+    const f = v => v == null ? '–' : Math.round(v).toLocaleString();
+    const d = (m1 != null && pr != null) ? pr - m1 : null;
+    return `<tr><td>${cat}</td><td class="num">${f(pr)}</td><td class="num">${f(m0)}</td><td class="num">${f(m1)}</td><td class="num">${d == null ? '–' : (d > 0 ? '+' : '') + Math.round(d)}</td></tr>`; };
+  let h = '<thead><tr><th>Part of the cycle (µs)</th><th>predicted</th><th>measured, first run</th><th>measured, GEMV fix</th><th>predicted − measured</th></tr></thead><tbody>';
+  for (const sc of ['plain', 'k3']) {
+    const a = C[`hw_rand_opbest|${sc}`], b = C[`hw_rand_opbest_mma|${sc}`];
+    h += `<tr><td colspan="5" style="text-align:left;font-weight:600;padding-top:12px">${sc === 'plain' ? 'Plain decode · 1 token' : 'MTP-3 cycle · 4 rows'}: predicted ${a.pred_ms.toFixed(2)} ms · measured ${a.meas_ms.toFixed(2)} → ${b.meas_ms.toFixed(2)} ms after the fix</td></tr>`;
+    h += cats.map(c => row(c, a, b)).join('');
+  }
+  document.getElementById('cmp').innerHTML = h + '</tbody>';
+  document.getElementById('fixes').innerHTML = '<thead><tr><th>#</th><th>Feature</th><th>Cost now (µs / cycle)</th><th>Fix</th><th>Effort</th><th>Status</th></tr></thead><tbody>' +
+    D.fixes.map((x, i) => `<tr><td class="num">${i + 1}</td><td style="white-space:normal;text-align:left">${x.what}</td><td class="num">${x.cost}</td><td style="white-space:normal;text-align:left">${x.fix}</td><td>${x.effort}</td><td>${x.status}</td></tr>`).join('') + '</tbody>';
+}
+
+// ---------------------------------------------------------------- side-by-side + budget
+function tables() {
+  const rows = visible();
+  const pct = (v, c) => `${(v * 100).toFixed(0)}%<span class="meter"><i style="width:${Math.min(100, v * 100)}%;background:var(--${c})"></i></span>`;
+  document.getElementById('tbl').innerHTML = `<thead><tr><th>Model</th><th>Params</th><th>VRAM</th><th>tok/s plain</th><th>tok/s MTP-3</th><th>Step</th>
+    <th>Pred. quality</th><th>MMLU-Pro</th><th>SMs busy</th><th>CUDA</th><th>Tensor</th><th>DRAM of peak</th><th>MB / step</th></tr></thead><tbody>` +
+    rows.map(l => { const R = run(l), S = R.summary; return `<tr><td>${l.label}</td><td class="num">${l.params_b.toFixed(2)} B</td><td class="num">${l.vram_gb.toFixed(1)} GB</td>
+      <td class="num">${Math.round(l.runs.plain.tok_s)}</td><td class="num">${Math.round(l.runs.k3.tok_s)}</td><td class="num">${fmtUs(R.step_us)}</td>
+      <td class="num">${l.q_mean8.toFixed(1)}</td><td class="num">${l.q.pool_mmlu_pro == null ? '–' : l.q.pool_mmlu_pro.toFixed(1)}</td><td class="num">${S.sm_busy == null ? '–' : pct(S.sm_busy, 'ink2')}</td>
+      <td class="num">${pct(S.cuda, 'cuda')}</td><td class="num">${pct(S.tensor, 'tensor')}</td><td class="num">${pct(S.dram_frac, 'mem')}</td><td class="num">${S.mb_per_step.toLocaleString()}</td></tr>`; }).join('') + '</tbody>';
+  const span = Math.max(...rows.map(l => run(l).step_us));
+  document.getElementById('budget-legend').innerHTML = FAMS.map(([f, n]) => `<span class="k"><i class="sw" style="background:var(--f-${f})"></i>${n}</span>`).join('');
+  document.getElementById('budget').innerHTML = rows.map(l => { const R = run(l), F = R.summary.fam_us;
+    return `<div class="brow"><span>${l.label}</span><div class="bbar" style="width:${R.step_us / span * 100}%" role="img" aria-label="${FAMS.map(([f, n]) => `${n} ${Math.round(F[f] || 0)} µs`).join(', ')}">` +
+      FAMS.map(([f, n]) => `<i title="${n}: ${Math.round(F[f] || 0)} µs" style="width:${(F[f] || 0) / R.step_us * 100}%;background:var(--f-${f})"></i>`).join('') +
+      `</div><span class="num">${fmtUs(R.step_us)}</span></div>`; }).join('');
+}
+
+function layout() {
+  readPalette(); readKnobs();
+  D.lanes.forEach(l => { LANE[l.key].el.hidden = !state.shown.has(l.key); });
+  state.t = Math.min(state.t, tMax());
+  visible().forEach(l => drawLane(LANE[l.key]));
+  tables(); cmpTables(); frame();
+}
+let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(layout, 120); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', layout);
+new MutationObserver(layout).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+state.t = tMax() * 0.18;
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(layout);
+layout();
+if (!reduce) { /* stays paused until Play; the resting frame already shows a mid-step state */ }
+})();
+</script>
