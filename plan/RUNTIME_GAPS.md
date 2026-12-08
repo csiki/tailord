@@ -203,3 +203,18 @@ Running units (systemd --user): `hwopt-rt-ksweep` (gap 2 captures), `hwopt-rt-gr
   streams .93-.98 -> MoE union per row source (P*K independent groups, rho .6 within a group).
 - Figure `scripts/hwopt/rt_gaps_figure.py` -> data/hwopt/rt/runtime_gaps.png (needs PYTHONPATH=archdb/.pylib).
 - Search rerun: `opmodel.py search --stack v2 --minutes 15 --loop-kv per_loop|shared --temp 0 --tag _v3|_v3shared`.
+
+## 9. December additions (2026-12-03 .. 08)
+
+- Per-parent MTP acceptance in rtmodel (`ACC_MODEL`, set per parent by qmodel3): the pooled curve over-predicted the
+  0.8B at k >= 2 by 15 % (shipped 0.8B head: depth-2 acceptance 0.29) and under-predicted 2B / 4B at k3 by 7-14 %.
+- Per-retrofit acceptance ratio from the DoE MTP heads (depth .98-.99, ffn >= .996, gdn .986-.997, dmodel .95-.98,
+  moe .98-.99; heads initialised from the parent MTP incl. sliced dmodel / dense MLP for MoE).
+- Speed of the search-v2 picks on the 3090 Ti (`scripts/hwopt/q3_pick_speed.py` -> data/hwopt/rt/q3_picks_measured.json):
+  11 designs, rtmodel +1.8..+6.3 % (conservative), every pick clears its target.
+- Spec-decode study from the Goethe / Inkling writeup (`scripts/hwopt/spec_trace.py`, `spec_trace_analyse.py`;
+  runner: env OOPS_DPROB=1, generate_spec(k="adaptw", trace=...)): per-round verify width from drafter confidence
+  -6..+1.3 % vs best fixed k even with zero host cost (oracle +8..13 %); rejection sampling was already our default;
+  bytes in flight / wave quantization not limiting for rows_gemm. Our multi-row verify GEMVs are not batch-invariant
+  (spec greedy can diverge from plain decode after a near-tie).
+- Open: R > 8 grouped bias (-12 %) needs profiling (split-K atomics / extra kernels suspected).

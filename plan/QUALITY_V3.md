@@ -207,3 +207,34 @@ Exact verification -> no quality loss. GPU: A6000 (shared) for training / accept
   0.964 at 200M; V98k free. qmodel3 now uses the measured trims (q3_heal.vocab_ratio; held beyond 200M).
 - search v2 after both: >= 450 tok/s 4B gdn .75 V96k k3 39.9 (200M) / 4B gdn .5 41.1 (1B) vs 2B 34.8; >= 1000 2B dmodel
   .875 V96k k3 30.1-32.7 vs 0.8B 27.8; depth-based gap picks gone; elsewhere intact parents.
+
+## 11. Status 2026-12-08 and the H200 runbook (wave 6)
+
+State of the quality model (heal2, `scripts/hwopt/q3_heal.py` -> data/hwopt/q3/heal2.json, used by qmodel3 automatically):
+log-power val-KL healing per family (validated to 1.6B tokens by the long run), schedule-dependent final-LR-decay factor,
+gap -> category map with dead zone + per-(family, u) measured anchors, additive gaps for combos (measured 1.02, sd 0.03),
+measured vocab trims, per-parent MTP acceptance + per-retrofit acceptance ratio on the speed side. Out of sample
+(fit <= 50M -> predict 200M, 18 runs): MAE 0.033 mean ratio, 16/18 inside p10-p90. All of it measured at 0.8B only:
+2B / 4B / 9B use a size-transfer prior (gamma ~ N(0.1, 0.1) on the gap) -> the dominant remaining uncertainty at 200M.
+
+Picks (search v2, data/hwopt/q3/picks_v2.json; speeds verified on the 3090 Ti, runtime model +2..+6 % conservative):
+194 9B | 393 4B | >= 450 4B gdn .75 V96k k3 (39.9 @200M, 2B 34.8) | 500-900 intact 2B | >= 1000 2B dmodel .875 V96k k3
+(30.1-32.7 vs 0.8B 27.8) | >= 1100 0.8B.
+
+Wave 6 = size transfer of exactly these picks (q3_doe.py wave 6, priority order): 4B_ctrl, 4B_w6_gdn75, 2B_ctrl,
+2B_w6_dm875, 4B_w6_gdn50, 2B_w6_gdn75, 4B_w6_ffn75; 200M tokens each, same recipe / data / evals / MTP as wave 1.
+Estimate on one H200 (teacher cache, micro 8 / 16): 4B ~5-8.5 h, 2B ~2-3.7 h per run -> ~27-45 h, ~$95-160 at
+$3.59/h; breadth-first first (`--until 50e6`) gives a size-transfer read after ~10 h.
+
+Runbook (instance with >= 200 GB disk: two teacher caches ~50 GB each, 4B state ~32 GB):
+  workstation:  tar czf q3_bundle.tgz oops scripts pyproject.toml data/hwopt/q3/data data/hwopt/q3/doe.json \
+                    data/hwopt/vocab_counts.npy data/evals/datasets data/tuning/draft_vocab_qwen35.txt   (or git clone + copy data)
+  instance:     bash scripts/hwopt/q3_cloud.sh setup                       # deps, Qwen3.5 0.8B / 2B / 4B
+                (fla Triton conv fast path is used even if causal-conv1d fails to build)
+                python scripts/hwopt/q3_run.py --wave 6 --until 50e6       # pass 1 (cache fill per parent is automatic)
+                python scripts/hwopt/q3_run.py --wave 6                    # pass 2 to 200M, evals, MTP heads
+                bash scripts/hwopt/q3_cloud.sh pack                        # -> q3_results.tgz (logs, evals, mtp.json)
+  workstation:  untar into data/hwopt/q3, then q3_heal.py (fit the size term from 0.8B / 2B / 4B pairs), qmodel3 search,
+                q3_quality_figs.py.
+Fit change needed when the data arrives: replace the gamma prior with a fitted size exponent per family (gap ratio
+2B / 4B vs 0.8B at matched u) and per-size anchors; keep the 0.8B-only fit as the out-of-sample reference.

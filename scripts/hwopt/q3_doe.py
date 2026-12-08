@@ -134,6 +134,13 @@ def runs():
     add(5, "0.8B", "drop17", [dict(op="depth_drop", frac=1 / 6)],
         "depth 4/24 = the 2B 20-layer pick's ratio; fills 0.083..0.25 (local, 12-07)")
     add(5, "0.8B", "vocab64k", [dict(op="vocab_trim", V=65536)], "V64k used by 3 v2 picks; replaces the pilot prior (local)")
+    # wave 6 (cloud, one H200, 12-08): size transfer of the search-v2 picks; listed in run priority order
+    W6 = [("4B", "ctrl", []), ("4B", "gdn75", [dict(op="gdn_heads", keep=0.75)]),
+          ("2B", "ctrl", []), ("2B", "dm875", [dict(op="dmodel_prune", keep=0.875)]),
+          ("4B", "gdn50", [dict(op="gdn_heads", keep=0.5)]), ("2B", "gdn75", [dict(op="gdn_heads", keep=0.75)]),
+          ("4B", "ffn75", [dict(op="ffn_prune", keep=0.75)])]
+    for par, n, ops in W6:
+        add(6, par, f"w6_{n}" if n != "ctrl" else "ctrl", ops, "size transfer of a v2 pick (H200)")
     add(2, "2B", "ctrl", [], "dense control")
     for n, ops in SINGLE:
         add(2, "2B", n, ops, "single op at 2B: size dependence")
