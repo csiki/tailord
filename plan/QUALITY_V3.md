@@ -196,3 +196,14 @@ Medusa, SpecInfer trees). Options, in order:
 3. exactness harness like goethe build.check: spec output vs plain decode (our multi-row verify GEMVs are not
    batch-invariant: 4B greedy diverged at token 95 for fixed k1/k3 too)
 Exact verification -> no quality loss. GPU: A6000 (shared) for training / acceptance traces.
+
+## 10. Wave 5 (2026-12-08, local 0.8B): depth 4/24 and V64k
+
+- drop17 (layers 8-11, one 3 GDN + 1 attention group): 200M mean ratio 0.744 (math 0.42, code 0.59) vs heal2 forecast
+  0.882 (p10 0.849): depth 2/24 is ~free, 4/24 costs 25 % -> math / code collapse over a narrow gap range the pooled
+  map could not represent. Fix: measured-anchor residuals per (family, u, category) (log ratio, T >= 50M), interpolated
+  in u, summed over combo parts. Out of sample (fit <= 50M -> 200M, 18 runs): MAE 0.044 -> 0.033, 16/18 in p10-p90.
+- vocab64k: 0.860 / 0.923 / 0.923 at 0 / 50M / 200M (lm 0.91, code_ll 0.83, no healing after 50M) vs the pilot prior
+  0.964 at 200M; V98k free. qmodel3 now uses the measured trims (q3_heal.vocab_ratio; held beyond 200M).
+- search v2 after both: >= 450 tok/s 4B gdn .75 V96k k3 39.9 (200M) / 4B gdn .5 41.1 (1B) vs 2B 34.8; >= 1000 2B dmodel
+  .875 V96k k3 30.1-32.7 vs 0.8B 27.8; depth-based gap picks gone; elsewhere intact parents.

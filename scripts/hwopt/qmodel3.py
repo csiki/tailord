@@ -200,7 +200,10 @@ def quality(C: Calib, parent, ops, T):
 
 def _vocab_loop(C, r, ops, T):
     v = ops["vocab"]
-    if v < 248320:                                                      # pilot: 96k ~ 1.00, 64k knowledge 0.98 zero-shot
+    if v < 248320 and C.heal2 is not None and C.heal2.H.get("vocab"):  # measured trims (DoE 98k / 64k, 0.8B)
+        import q3_heal
+        r = r * q3_heal.vocab_ratio(C.heal2.H, v, T, r.shape[0], np.random.default_rng(int(v)))
+    elif v < 248320:                                                    # pilot: 96k ~ 1.00, 64k knowledge 0.98 zero-shot
         u, P = pilot()
         d0 = 1 - np.clip(P["4b_vocab64k_zs"] if v <= 65536 else P["4b_vocab96k_zs"], 0, 1)
         r *= 1 - d0[None, :] * C.heal("vocab", T)

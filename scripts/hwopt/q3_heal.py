@@ -74,7 +74,7 @@ def gap_curve(run, ctrl):
 
 
 def collect():
-    doe = [r for r in json.loads((Q3 / "doe.json").read_text()) if r["wave"] in (1, 4)]
+    doe = [r for r in json.loads((Q3 / "doe.json").read_text()) if r["wave"] in (1, 4, 5)]
     ctrl = val_curve("08B_ctrl")
     runs = []
     for r in doe:
@@ -186,9 +186,41 @@ def fit(tmax_curve=T_FIT_MAX, tmax_map=200.0):
                     w = {f: v / tot for f, v in w.items()}
                 pts.append((w, r["gap"][near], D))
     M = fit_map(pts)
+    # measured-anchor residuals (12-08: the pooled map cannot make depth 2/24 ~free and 4/24 -25 % at once): per
+    # (family, u, category) mean log(measured / mapped ratio) over checkpoints 50M <= T <= tmax_map; interpolated in u
+    tmp = dict(families={}, map=M, decay_factor=1.0, sig_in=0.0, sig_doubling=0.0, gamma=(0.0, 0.0), t_fit_max=T_FIT_MAX)
+    anchors = {}
+    for r in runs:
+        if r["multi"] or r["replica"] or r.get("long"):
+            continue
+        res = []
+        for t, D in r["D"].items():
+            if 50 <= t <= tmax_map:
+                near = min(r["gap"], key=lambda x: abs(x - t))
+                g = r["gap"][near]
+                pred = []
+                for c in CATS:
+                    Mc = M[c]
+                    Dp = 1 - math.exp(-Mc["a"] * Mc["m"].get(r["fam"], 1.0) * max(g - Mc.get("c0", 0.0), 0) ** Mc["b"])
+                    pred.append(max(1 - Dp, 1e-3))
+                res.append([math.log(max(1 - D[c], 1e-3)) - math.log(p_) for c, p_ in zip(CATS, pred)])
+        if res:
+            anchors.setdefault(r["fam"], []).append(dict(u=r["u"], E=r["E"], res=np.mean(res, 0).tolist()))
+    for f in anchors:
+        anchors[f] = sorted(anchors[f], key=lambda x: x["u"])
+    del tmp
     for f in fams:
         fams[f] = sorted(fams[f], key=lambda x: x["u"])
-    return dict(families=fams, map=M, decay_factor=float(np.median(decay)) if decay else 1.0, n_runs=len(runs),
+    vocab = {}
+    for run, V in (("08B_vocab98k", 98304), ("08B_vocab64k", 65536)):
+        rows = {}
+        for tag, t in (("0", 0.0), ("12.5M", 12.5), ("50M", 50.0), ("200M", 200.0)):
+            e, b = evals(run, tag), evals("08B_ctrl", tag)
+            if e and b:
+                rows[t] = [b[c] / e[c] if c in LOWER else e[c] / b[c] for c in CATS]
+        if rows:
+            vocab[V] = rows
+    return dict(families=fams, map=M, vocab=vocab, anchors=anchors, decay_factor=float(np.median(decay)) if decay else 1.0, n_runs=len(runs),
                 decay_long=decay_long, decay_long_sd=0.08,
                 sig_in=SIG_IN, sig_doubling=SIG_DOUBLING, sig_combo=0.05, combo_gap_factor=1.02, t_fit_max=tmax_curve, gamma=(0.1, 0.1),
                 note="see q3_heal.py docstring"), runs
@@ -257,12 +289,49 @@ class Heal:
             tot = tot * self.H.get("combo_gap_factor", 1.0)
             tot = tot * np.exp(self.H.get("sig_combo", 0.05) * self.eps_combo)   # wave 4: measured/additive 1.02, sd 0.03
         out = np.empty((self.n, len(CATS)))
+        resid = np.zeros(len(CATS))
+        A = self.H.get("anchors", {})
+        for f, u, E in parts:
+            if u <= 0 or f not in A:
+                continue
+            P = [a for a in A[f] if f != "moe" or not E or a["E"] == E] or A[f]
+            us = [0.0] + [a["u"] for a in P]
+            for j in range(len(CATS)):
+                resid[j] += float(np.interp(u, us, [0.0] + [a["res"][j] for a in P]))
         for j, c in enumerate(CATS):
             M = self.H["map"][c]
             m = sum(M["m"].get(f, 1.0) * g for f, g in gaps) / np.maximum(tot, 1e-9)   # gap-weighted family multiplier
             D = 1 - np.exp(-M["a"] * m * np.maximum(tot - M.get("c0", 0.0), 0) ** M["b"])
+            D = 1 - (1 - D) * math.exp(resid[j])                                  # measured-anchor correction
             out[:, j] = np.clip(D + M["resid_sd"] * 0.5 * self.eps_map[c], 0, 1)     # half the residual: part is eval noise
         return out
+
+
+def vocab_ratio(H, V, T, n, rng):
+    """[n, cats] category ratio of a vocab trim to V tokens after T healing tokens (measured, 0.8B DoE; the cost is
+    tokenization, assumed size independent): log-T interpolation over 0 / 12.5 / 50 / 200M, held beyond 200M
+    (V64k does not heal after 50M); V between measured sizes: linear in V; > 98k: interpolated to no cost at 248k."""
+    tab = {int(k): {float(t): np.array(v) for t, v in r.items()} for k, r in H.get("vocab", {}).items()}
+    if not tab or V >= 248320:
+        return np.ones((n, len(CATS)))
+
+    def at(Vk, T):
+        r = tab[Vk]
+        ts = sorted(r)
+        x = math.log1p(min(T, 200e6) / 1e6)
+        xs = [math.log1p(t) for t in ts]
+        return np.array([np.interp(x, xs, [r[t][j] for t in ts]) for j in range(len(CATS))])
+    Vs = sorted(tab)
+    if V <= Vs[0]:
+        r = at(Vs[0], T)
+    elif V >= Vs[-1]:
+        w = (V - Vs[-1]) / (248320 - Vs[-1])
+        r = (1 - w) * at(Vs[-1], T) + w
+    else:
+        w = (V - Vs[0]) / (Vs[1] - Vs[0])
+        r = (1 - w) * at(Vs[0], T) + w * at(Vs[1], T)
+    r = np.minimum(r, 1.0)
+    return r[None, :] * np.exp(0.01 * rng.standard_normal((n, len(CATS))))
 
 
 def load(n_mc, rng):
