@@ -9,8 +9,8 @@
 | R5 | For every GPU starting with 3090 Ti: a complete model that simulates and supports global optimization | D1 (depth), perf L0–L5, fast path ~1 ms/arch for search | G2, G3, G5 |
 | R6 | Research all recent architectures incl. Chinese models and their layers | docs/research/02 + 02_op_catalog.yaml (54 ops) → genome §3; ~15 built in P2, rest roofline-only flagged (L3) | — (research done) |
 | R7 | Optimize architecture for single GPU: max expressivity and tok/s | D6, D7, D9 (track A buildable / track B target), D11, P4.5, P5 | G5, G6 |
-| R8 | Later optimize for RAM caching | P7 `OOpS_3090ti_txt_ram` | G7 |
-| R9 | Naming `OOpS_3090ti_txt` | header, §0 | — |
+| R8 | Later optimize for RAM caching | P7 `Tailord_3090ti_txt_ram` | G7 |
+| R9 | Naming `Tailord_3090ti_txt` | header, §0 | — |
 | R10 | Graph of ops/kernels, throughput at each step for any sequence | §2 OpGraph/KernelGraph/ScheduleIR + `perf.timeline()` per-step table | G3 |
 | R11 | Learn from model history (dense → MoE) how layers support performance; expressivity model | docs/research/02 §5, 04; P4 public-model DB + backtests | G4 |
 | R12 | Learn throughput model from runtime measurements | P2 L2 residual + active learning | G2 |

@@ -1,6 +1,6 @@
 # 02 — LLM Architectures: History, Operator Vocabulary, and Speed/Quality Evidence
 
-Project OOpS · research note 02 · compiled 2026-10-28
+Project Tailord · research note 02 · compiled 2026-10-28
 First hardware target: **RTX 3090 Ti** (GA102, 24 GB GDDR6X, ~1008 GB/s, FP16 tensor ~160 TFLOPs dense *with FP16 accumulate* / ~80 TFLOPs with FP32 accumulate, INT8 ~320 TOPS, **no native FP8/FP4**, 6 MB L2).
 
 Companion machine-readable file: `02_op_catalog.yaml` (same operator set, formulas in a fixed notation).
@@ -9,7 +9,7 @@ Companion machine-readable file: `02_op_catalog.yaml` (same operator set, formul
 
 ---
 
-## 0. Executive summary (what matters for OOpS)
+## 0. Executive summary (what matters for Tailord)
 
 1. **Single-stream decode on a 3090 Ti is memory-bandwidth-bound.** At batch 1, every weight GEMV has an arithmetic intensity (AI) of about 1 FLOP/byte (bf16) against a ridge point of about 80–160 FLOP/byte. Per-token latency ≈ (bytes of *active* weights + bytes of KV/state read) / ~0.8·1008 GB/s. The operator choices that matter most are therefore the ones that shrink **bytes per token**: active parameters (MoE, quantization), KV-cache reads (GQA/MQA/MLA, sliding windows, linear/recurrent layers, sparse attention), and the LM head/embeddings in small models.
 2. **Industry convergence (2025–2026).** The 2025–26 frontier settled on a recognizable recipe: pre-RMSNorm, SwiGLU, RoPE (often partial or with NoPE layers), QK-norm, no biases, fine-grained MoE with 0–2 shared experts and sigmoid/aux-loss-free routing, MTP heads for speculative decoding, and **one of three long-context strategies**:
@@ -18,7 +18,7 @@ Companion machine-readable file: `02_op_catalog.yaml` (same operator set, formul
    - (c) **Learned sparse or compressed full attention.** DeepSeek NSA → DSA (V3.2) → CSA/HCA (V4); GLM-5 (MLA+DSA); MiniMax M3 (MSA); MoBA.
 3. **Strongest cautionary evidence.** MiniMax went from a 7:1 lightning-attention hybrid (MiniMax-01/M1) back to full attention for M2. Their reasons were multi-hop reasoning deficits that appeared only at scale, numerical-precision sensitivity of linear-attention state, immature infrastructure (prefix caching, speculative decoding), and failed SWA retrofits, because retrieval and induction heads form early in pretraining. In mid-2026 MiniMax moved to *sparse* attention (M3/MSA), not back to linear attention [secondary].
 4. **The best "speed vs. expressivity" datasets for a search model** are Jet-Nemotron PostNAS, Kimi Linear ratio sweeps, the systematic hybrid study arXiv:2507.06457, Falcon-H1 channel-allocation sweeps, NVIDIA's Mamba-2-Hybrid study, Gemma 3 local/global ablations, the Qwen gated-attention paper, Olmo Hybrid scaling fits, LFM2's hardware-in-the-loop search, and the MiniMax M2 negative result. Details are in §5.
-5. **Key Jet-Nemotron insight for OOpS.** For long-context throughput, **KV-cache/state size, not parameter count, is the dominant factor**. At a fixed cache budget, more parameters can be added almost for free. On a 24 GB card this decouples into a VRAM budget (total parameters + cache) and a bandwidth budget (active parameters + cache read per token).
+5. **Key Jet-Nemotron insight for Tailord.** For long-context throughput, **KV-cache/state size, not parameter count, is the dominant factor**. At a fixed cache budget, more parameters can be added almost for free. On a 24 GB card this decouples into a VRAM budget (total parameters + cache) and a bandwidth budget (active parameters + cache read per token).
 
 ---
 
@@ -59,7 +59,7 @@ Conventions: FLOPs are forward-only, 1 multiply-add = 2 FLOPs, per token per lay
 | **GPT-3** (2020) [arXiv:2005.14165] | GPT-2 + alternating dense / locally-banded sparse attention, 175B | Scaling laws era; established in-context learning. |
 | **MQA** (Shazeer, 2019) [arXiv:1911.02150] | 1 KV head shared by all query heads | KV cache ÷ `n_h`, much faster decode, small quality loss. |
 | **T5 / PaLM** (2022) [arXiv:2204.02311] | PaLM: **SwiGLU**, **parallel attn+FFN block**, MQA, **RoPE**, no biases, shared in/out embeddings, z-loss | Parallel block gave ~15% faster training at scale with negligible loss at 62B+. SwiGLU [arXiv:2002.05202] became universal. |
-| **Chinchilla** (2022) | compute-optimal ~20 tokens/param | Shifted toward smaller models trained longer. For inference-optimal design (OOpS), "overtraining" small models is now standard (Llama 3 8B used 15T tokens). |
+| **Chinchilla** (2022) | compute-optimal ~20 tokens/param | Shifted toward smaller models trained longer. For inference-optimal design (Tailord), "overtraining" small models is now standard (Llama 3 8B used 15T tokens). |
 
 ### 2.2 The LLaMA lineage and Western open models (2023–2026)
 
@@ -105,7 +105,7 @@ Conventions: FLOPs are forward-only, 1 multiply-add = 2 FLOPs, per token per lay
   - **SmolLM3-3B** uses **NoPE in every 4th layer** (RoPE removed). HF ablations found this improved long-context performance with no short-context regression [HF blog "smollm3"].
   - GQA with 4 groups.
 - **MobileLLM** [arXiv:2402.14905]: for sub-1B models, **depth > width**, embedding sharing, GQA, and immediate block-wise weight sharing (repeat a layer twice: zero extra parameters, more compute, and the weights stay in cache).
-- **gpt-oss** (Aug 2025) [arXiv:2508.10925; HF config, primary]. Both sizes fit on single GPUs, so this is very relevant for OOpS.
+- **gpt-oss** (Aug 2025) [arXiv:2508.10925; HF config, primary]. Both sizes fit on single GPUs, so this is very relevant for Tailord.
   - **20b**: 24 layers, d = 2880, 64 q-heads / 8 KV heads, head dim 64, **alternating full / banded-window (W = 128)** attention, 32 experts **top-4**, 21B total / 3.6B active.
   - **120b**: 36 layers, 128 experts top-4, 117B total / 5.1B active.
   - **Attention sinks**: a learned per-head logit in the softmax denominator.
@@ -169,7 +169,7 @@ Conventions: FLOPs are forward-only, 1 multiply-add = 2 FLOPs, per token per lay
 - **MTP** (depth 1): an extra sequential transformer block predicting token t+2, sharing embedding and head. It improves training signal, and at inference it serves as a speculative draft with **85–90% second-token acceptance, ~1.8× TPS**.
 - First 3 layers are dense. FP8 training.
 
-**DeepSeek-R1** (Jan 2025) [arXiv:2501.12948]: same architecture as V3; RL (GRPO) for reasoning. This made long *decode* lengths (thousands of tokens) the dominant inference regime, which is decisive for OOpS: the decode-time KV read grows with t.
+**DeepSeek-R1** (Jan 2025) [arXiv:2501.12948]: same architecture as V3; RL (GRPO) for reasoning. This made long *decode* lengths (thousands of tokens) the dominant inference regime, which is decisive for Tailord: the decode-time KV read grows with t.
 
 **V3.1** (Aug 2025): hybrid thinking modes, UE8M0 FP8 scale format; architecture unchanged.
 
@@ -291,7 +291,7 @@ It is natively trainable, GQA-group-consistent block selection makes it kernel-f
 - **Step-3** (StepFun, Jul 2025) [arXiv:2507.19427]: 321B / 38B active.
   - **Multi-Matrix Factorization Attention (MFA)**: 64 query heads with a low-rank Q (rank ~2048) sharing **one KV head of dim 256**. The KV cache is smaller than GQA, and arithmetic intensity is tuned to sit near the ridge of cheaper accelerators.
   - **Attention-FFN Disaggregation (AFD)**: attention and FFN run on separate GPU pools (a serving technique, not an operator).
-  - Their decode cost analysis is a good template for OOpS ("model-system co-design").
+  - Their decode cost analysis is a good template for Tailord ("model-system co-design").
 - **Baichuan 2** [arXiv:2309.10305]: ALiBi (13B), **NormHead** (normalize LM-head rows), max-z loss.
 - **Baichuan-M1** [arXiv:2502.12671]: mixed SWA/global layers plus **short convolutions on K and V** (temporal mixing before attention) to strengthen induction heads.
 - **InternLM2/2.5/3** [arXiv:2403.17297]: Llama-like with GQA and fused `wqkv`, dynamic NTK RoPE. **Intern-S1** builds on a Qwen3 MoE.
@@ -314,7 +314,7 @@ It is natively trainable, GQA-group-consistent block selection makes it kernel-f
 - **ByteDance Seed**:
   - **Seed-OSS-36B** (Aug 2025): dense GQA (80 q / 8 KV, 64 layers), 512k context, "thinking budget".
   - Seed1.5/1.6 are proprietary MoE (~200B/20B).
-  - Research ops relevant to OOpS: **Hyper-Connections** [arXiv:2409.19606], **UltraMem** (large sparse memory layers with low memory access), and **Over-tokenized Transformer** (huge input-only n-gram vocab; input embedding is a free lookup so input vocab can scale cheaply).
+  - Research ops relevant to Tailord: **Hyper-Connections** [arXiv:2409.19606], **UltraMem** (large sparse memory layers with low memory access), and **Over-tokenized Transformer** (huge input-only n-gram vocab; input embedding is a free lookup so input vocab can scale cheaply).
 
 ---
 
@@ -372,7 +372,7 @@ State is **constant in t**. Listed as bytes per layer. `b_s` = state precision (
 | **Short conv / LIV** (LFM2, Canon) | depthwise causal conv, double-gated `B ⊙ conv(C ⊙ x)` | `3·d² + d·K` (gated) or `d·K` (bare) | `6d² + 2dK` | `d·(K−1)·b` (tiny) | conv, trivially parallel | Strong cheap local mixer; Canon layers boost reasoning [2512.17351] | K (3–4), gating |
 | **GMU** (SambaY) | gated memory readout reusing a previous layer's memory | `~2·d·d_m` | `~4d·d_m` | 0 (reuses) | — | ~10× decode throughput on long generations | which layer to share |
 
-Arithmetic intensity of recurrent decode: the state (several MB/layer) must be read and written each token at batch 1. AI ≈ `6·d_k·d_v / (2·d_k·d_v·b_s)` ≈ 0.75 FLOP/B, which is bandwidth-bound like a GEMV, but its cost is **independent of t**. For OOpS, state bytes per layer should be compared with `KV_bytes_per_token × t_typical`. For example, a GDN layer's 2 MB fp32 state equals a GQA layer (8 KV heads × 128 × bf16 = 4 KB/token) at t ≈ 512 tokens. Below that context length, full attention is *cheaper* to read than the recurrent state. Batch amortizes nothing for state (it is per-sequence), unlike weights.
+Arithmetic intensity of recurrent decode: the state (several MB/layer) must be read and written each token at batch 1. AI ≈ `6·d_k·d_v / (2·d_k·d_v·b_s)` ≈ 0.75 FLOP/B, which is bandwidth-bound like a GEMV, but its cost is **independent of t**. For Tailord, state bytes per layer should be compared with `KV_bytes_per_token × t_typical`. For example, a GDN layer's 2 MB fp32 state equals a GQA layer (8 KV heads × 128 × bf16 = 4 KB/token) at t ≈ 512 tokens. Below that context length, full attention is *cheaper* to read than the recurrent state. Batch amortizes nothing for state (it is per-sequence), unlike weights.
 
 ### 4.4 Channel mixers (FFN / MoE)
 
@@ -427,7 +427,7 @@ Arithmetic intensity of recurrent decode: the state (several MB/layer) must be r
 
 ## 5. Speed/quality ablations useful for an expressivity model
 
-The list is ordered roughly by usefulness for OOpS. Each entry gives what was varied and what was learned.
+The list is ordered roughly by usefulness for Tailord. Each entry gives what was varied and what was learned.
 
 1. **Jet-Nemotron / PostNAS** [arXiv:2508.15884]
    - **Varied**: full-attention layer placement, choice of linear block (RWKV7, RetNet, Mamba2, GLA, DeltaNet, GDN), JetBlock design, and K/V dims & heads under a **fixed KV-cache budget**, measured on H100.
@@ -436,7 +436,7 @@ The list is ordered roughly by usefulness for OOpS. Each entry gives what was va
      - GDN was the best linear block. Dynamic convs (JetBlock) beat Mamba2/GDN.
      - **KV-cache size is the dominant determinant of long-context throughput; parameter count matters little**, so spend parameters to buy accuracy at constant cache.
    - **Data**: 2B = 47× decode at 64k vs Qwen3-1.7B, with higher MMLU-Pro. Code at github.com/NVlabs/Jet-Nemotron.
-   - **OOpS mapping**: this is literally the search we want, with the H100 swapped for a 3090 Ti.
+   - **Tailord mapping**: this is literally the search we want, with the H100 swapped for a 3090 Ti.
 2. **Kimi Linear** [arXiv:2510.26692]: identical-recipe comparisons of MLA vs GDN-hybrid vs KDA-hybrid on 1.4T tokens. Ratio sweep (3:1 best; 7:1 and 15:1 degrade), output-gate and conv ablations, and TPOT/prefill vs context to 1M.
 3. **Systematic hybrid study** [arXiv:2507.06457]: 6 linear mixers × ratios 24:1–3:1 at 340M/1.3B.
    - Standalone linear rank does **not** predict hybrid rank.
@@ -452,13 +452,13 @@ The list is ordered roughly by usefulness for OOpS. Each entry gives what was va
    - RULER: trails at 4k, wins from 8k, **85.0 vs 70.9 at 64k**.
    - Scaling fits predict the token-saving factor grows from 1.3× (1B) to 1.9× (70B), though the CIs are wide.
 9. **Gemma 3 report** [arXiv:2503.19786]: local:global ratio and window size vs PPL and KV memory. Nearly flat PPL from 1:1 to 7:1 and windows down to 1024. Its KV-memory-vs-context plots are a cheap prior for SWA ratios.
-10. **LFM2** (Liquid AI): hardware-in-the-loop NAS on CPUs and NPUs measuring quality, latency, and memory. Conclusion: short convs + few GQA layers. A methodological template for OOpS (on-device benchmarks inside the loop).
-11. **MiniMax M2 blog** (negative result): small-scale parity of a linear hybrid does **not** transfer to multi-hop reasoning at scale. SWA retrofits fail because retrieval/induction heads are formed early. Precision sensitivity of linear state. *Implication: the OOpS expressivity model must include long-context multi-hop/retrieval probes, not just PPL or MMLU, and should prefer training hybrids from scratch over CPT conversion. Jet-Nemotron's PostNAS is the counter-example that works at 2B–4B with targeted placement search.*
+10. **LFM2** (Liquid AI): hardware-in-the-loop NAS on CPUs and NPUs measuring quality, latency, and memory. Conclusion: short convs + few GQA layers. A methodological template for Tailord (on-device benchmarks inside the loop).
+11. **MiniMax M2 blog** (negative result): small-scale parity of a linear hybrid does **not** transfer to multi-hop reasoning at scale. SWA retrofits fail because retrieval/induction heads are formed early. Precision sensitivity of linear state. *Implication: the Tailord expressivity model must include long-context multi-hop/retrieval probes, not just PPL or MMLU, and should prefer training hybrids from scratch over CPT conversion. Jet-Nemotron's PostNAS is the counter-example that works at 2B–4B with targeted placement search.*
 12. **DeepSeek-V2** (MLA vs MHA/GQA/MQA), **GQA paper** (group count vs quality), **Hymba** (parallel vs sequential, meta tokens, KV sharing), **SmolLM3** (NoPE 1/4), **GLM-4.5** (head count vs reasoning), **Kimi K2** (sparsity law, head count 64 vs 128 for inference), **Ling 2.0** (efficiency leverage vs sparsity/granularity), **MoE granularity scaling laws** [arXiv:2402.07871].
 13. **Physics of Language Models 4.1: Canon layers** [arXiv:2512.17351]: synthetic-task-controlled evidence that cheap short causal convolutions ("Canon layers") inserted at several points substantially raise reasoning depth/breadth for Transformers *and* linear models. NoPE + Canon ≈ RoPE. This is a clean expressivity probe methodology.
 14. **Zoology / Based** [2312.04927, 2402.18668]: the MQAR recall-vs-state-size frontier. A direct analytic handle for a fixed-state mixer's recall capacity.
 
-### 5.1 Suggested feature set for the OOpS expressivity model
+### 5.1 Suggested feature set for the Tailord expressivity model
 
 Derived from the above:
 - Per-layer mixer type and its **effective memory**: KV tokens visible × d_kv, or recurrent state size `n·d_k·d_v`.

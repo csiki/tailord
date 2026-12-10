@@ -184,7 +184,7 @@ Research index: §8. Per-model report cards:
 > - v2 MoE path profile: plain 3.23 -> 3.11 ms (-3.6 %), k3 5.66 -> 5.64 ms (flat). Not made default (mma is graph-only).
 > - **Default change:** T > 0 sampling now defaults to exact speculative sampling (`spec`; `gumbel` if the pruned head
 >   is active; env OOPS_SAMPLING overrides). Tests pass (spec_sampling, fast_moe, ngram, shared: 39).
-> - **11-05 ~23:00: 3090 Ti handed to another agent by the user** -> no oops jobs on GPU 1 until the user returns it
+> - **11-05 ~23:00: 3090 Ti handed to another agent by the user** -> no Tailord jobs on GPU 1 until the user returns it
 >   (next timing job: 27B int4 head4 bench, after its head GPTQ on the A6000).
 > - **11-05 21:10: user asked to stop the A6000 runs -> `oops-a6000` (27B int4 child eval, stopped in vt_8k; 12/19 parts
 >   done, resumable) and `oops-27b-mixeval` (not started) stopped. Do not use the A6000 until the user frees it again.** 22:3x: user freed it again -> both units restarted (UUID + share).

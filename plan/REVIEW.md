@@ -30,7 +30,7 @@ Each item: **Issue / Evidence / Fix.** Ordered by severity.
 
 **M5. The ~1 ms fast path is not bi-level.** It looks up precomputed per-layer-type megakernel results. The DES inner loop (about 1 ms per simulation × hundreds of local-search steps) runs only on finalists. *Fix:* State this explicitly. Measure the rank change between the fast path and the full inner loop on the top 100 candidates.
 
-**M6. The most important baseline is missing.** The plan never compares against the best existing model PTQ'd to 2–3 b (EXL3/QTIP, ik_llama IQ2/IQ3), nor against the 3090 megakernels (Lucebox, MegaQwen). *Fix:* Add these baselines to G5 and G6. If PTQ of an existing model matches OOpS, the core thesis fails, and the plan should say so.
+**M6. The most important baseline is missing.** The plan never compares against the best existing model PTQ'd to 2–3 b (EXL3/QTIP, ik_llama IQ2/IQ3), nor against the 3090 megakernels (Lucebox, MegaQwen). *Fix:* Add these baselines to G5 and G6. If PTQ of an existing model matches Tailord, the core thesis fails, and the plan should say so.
 
 **M7. R2 is reinterpreted without asking the user.** The brief says "SRAM for attention/MLP, HBM for caching". The 3090 Ti has GDDR6X, not HBM, and about 37 MB on-chip (6 MB L2 + 10.5 MB SMEM/L1 + 21 MB registers). The genome has no on-chip residency variables (L2 persistence windows, SMEM-resident state/weights). *Fix:* Add on-chip placement to ScheduleIR and the genome. Confirm the intended meaning with the user.
 

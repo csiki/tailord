@@ -1,4 +1,4 @@
-# Low-bit training and trainability: evidence for OOpS (2024 to Oct 2026)
+# Low-bit training and trainability: evidence for Tailord (2024 to Oct 2026)
 
 Status: research note, 2026-10-28. Companion: `trainability_rules.yaml` (machine-readable rulebook).
 Scope: (A) low-bit QAT/PTQ, kernels on Ampere sm_86; (B) training-stability techniques; (C) "proven at scale" evidence.
@@ -39,7 +39,7 @@ Abstract-only reads are marked as such. Numbers below come from the cited page, 
 
 ### A.1 Source digest (one line each)
 
-| Work | Lab | What matters for OOpS | Tag / URL |
+| Work | Lab | What matters for Tailord | Tag / URL |
 |---|---|---|---|
 | BitNet b1.58 2B4T | MSRA | Native ternary from scratch, 2B params, 4T tokens. W1.58A8 (absmean ternary, per-token absmax INT8 activations), subLN, ReLU², RoPE, no biases. Two-stage LR (cooldown at ~midway) and two-stage WD (cosine to 0.1, then 0). Average 54.19 vs Qwen2.5-1.5B 55.23. Non-embedding memory 0.4 GB; CPU TPOT 29 ms vs 65 ms. Beats Qwen2.5-1.5B GPTQ-int4 (52.15) and AWQ-int4 (51.17). | [primary] https://arxiv.org/html/2504.12285v2 |
 | bitnet.cpp | MSRA | Ternary CPU kernels: TL (ternary LUT) and I2_S (int2 + scale, "lossless"). Up to 6.25× over FP and 2.32× over low-bit baselines. | [primary, abstract] https://arxiv.org/abs/2502.11880 |
@@ -97,7 +97,7 @@ Key trend findings:
 | Ternary Mamba | Mamba-2 1.3B | 102M + KD | Weak evaluation (7-task commonsense). [primary, abstract] |
 | BitNet 2B4T | 2B | 4T (from scratch) | Native. [primary] |
 
-Rule for OOpS P4 [estimate]:
+Rule for Tailord P4 [estimate]:
 - 3–4 b: ≥10B tokens.
 - 2 b: ≥30B tokens.
 - ternary: ≥100B tokens plus distillation.
@@ -147,7 +147,7 @@ Implication [estimate]:
   - Transformer PTQ fails on Mamba because the linear recurrence accumulates error. Quamba2 needs per-state-group B/C scaling and 8-b x-inputs; W4A8 at 8B costs −1.6%. [primary, summary]
   - Ternary Mamba-2 QAT from a pretrained checkpoint hits "zero-ratio collapse" with learnable scales, and post-hoc correction fails on recurrences. [primary, abstract] https://arxiv.org/abs/2606.18114
 - **KDA (Kimi):** shipped at MXFP4 weights / MXFP8 activations in Kimi K3 via QAT from SFT onward. Low-bit KDA is therefore production-proven at the 2.8T scale *with QAT*. [primary, card]
-- **OOpS rule [estimate]:** for GDN/KDA, W2–3 projections + FP16 state + FP32 scan accumulation is plausible but unmeasured at ≤3 b. Put it on the P4 ladder as a first-class axis. Prefer GDN/KDA over Mamba-2 when low-bit is required.
+- **Tailord rule [estimate]:** for GDN/KDA, W2–3 projections + FP16 state + FP32 scan accumulation is plausible but unmeasured at ≤3 b. Put it on the P4 ladder as a first-class axis. Prefer GDN/KDA over Mamba-2 when low-bit is required.
 
 ---
 
@@ -256,7 +256,7 @@ Largest *publicly documented* run where the component was used in a successful (
 | MTP (training objective) | DeepSeek-V3; GLM-4.5; Qwen3.5 | 671B; 355B | 14.8T; 23T | | [primary] |
 | KV-cache 2-b (inference) | KIVI on Llama-2/Mistral | ≤13B | — | Rice/TAMU | [primary, summary] |
 
-**Gaps that matter for OOpS** [estimate]:
+**Gaps that matter for Tailord** [estimate]:
 - No public run combines *native* ≤3-b weights with a linear-attention hybrid above ~1–3B; Kimi K3 is FP4 *after* SFT.
 - No public run trains 2–3-b QAT on MoE routers or experts at 5–20B active.
 - No public Ampere GPU ternary/2-b kernel shows end-to-end wins over Marlin-class 4-b at 1–8B shapes.

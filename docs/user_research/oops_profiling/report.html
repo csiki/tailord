@@ -1,4 +1,4 @@
-<title>OOpS_3090ti_txt</title>
+<title>Tailord_3090ti_txt</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -70,8 +70,8 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;m
 
 <div class="wrap">
 <header style="display:flex;flex-direction:column;gap:14px">
-  <div class="eyebrow">OOpS · RTX 3090 Ti · simulation run 1</div>
-  <h1>OOpS_3090ti_txt</h1>
+  <div class="eyebrow">Tailord · RTX 3090 Ti · simulation run 1</div>
+  <h1>Tailord_3090ti_txt</h1>
   <p class="lede">The architecture that maximizes dense-equivalent capacity per microsecond of decode time on a single RTX 3090 Ti, found by searching 44,000 Qwen3-Next-derived designs through a calibrated SM-level megakernel simulator.</p>
   <div class="stats">
     <div class="stat"><b>1,240</b><span>tok/s, batch 1, 8k ctx</span></div>
@@ -121,11 +121,11 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;m
       <tr><td>gpt-oss-20b, llama.cpp</td><td class="n">9.2B</td><td class="n">≈ 158*</td><td class="n">1.1×</td></tr>
       <tr><td>Qwen3-30B-A3B int4, our megakernel</td><td class="n">14.0B</td><td class="n">276</td><td class="n">1.9×</td></tr>
       <tr><td>Qwen3-30B-A3B 3-bit + MTP-2 retrofit, megakernel</td><td class="n">12.9B</td><td class="n">522</td><td class="n">3.6×</td></tr>
-      <tr><td>OOpS architecture, megakernel, no MTP</td><td class="n">17.3B</td><td class="n">820</td><td class="n">5.6×</td></tr>
-      <tr class="hl"><td>OOpS_3090ti_txt</td><td class="n">17.3B</td><td class="n">1,240</td><td class="n">8.4×</td></tr>
+      <tr><td>Tailord architecture, megakernel, no MTP</td><td class="n">17.3B</td><td class="n">820</td><td class="n">5.6×</td></tr>
+      <tr class="hl"><td>Tailord_3090ti_txt</td><td class="n">17.3B</td><td class="n">1,240</td><td class="n">8.4×</td></tr>
     </tbody>
   </table></div>
-  <p>The 8.4× breaks down as 1.9× from the megakernel runtime, 3.0× from the architecture, and 1.5× from MTP. Giving Qwen3-30B-A3B every runtime trick we use still leaves the OOpS design 2.4× faster with 34% more capacity. That remaining gap comes from the architecture alone: 3:1+ linear attention, 1.6% expert activation, and VRAM filled with inactive experts.</p>
+  <p>The 8.4× breaks down as 1.9× from the megakernel runtime, 3.0× from the architecture, and 1.5× from MTP. Giving Qwen3-30B-A3B every runtime trick we use still leaves the Tailord design 2.4× faster with 34% more capacity. That remaining gap comes from the architecture alone: 3:1+ linear attention, 1.6% expert activation, and VRAM filled with inactive experts.</p>
   <p class="note">* gpt-oss is the architecture the simulator predicts worst (it over-predicts by about 19%), so this row uses the real RTX 3090 figure scaled by the 3090 Ti's 7.7% extra bandwidth. Qwen3-Next-80B-A3B (about 28B dense-equivalent) needs about 40 GB at int4 and does not fit.</p>
 </section>
 
@@ -185,7 +185,7 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;m
   <p>Each point on the line is the most capacity found at that speed. The dashed line is constant capacity × speed through the winner; nothing in the search lies above it. Reference models are shown as int4 on the same megakernel runtime, without MTP.</p>
   <div class="legend">
     <span><i style="background:var(--series)"></i>Search frontier</span>
-    <span><i style="background:var(--accent)"></i>OOpS picks</span>
+    <span><i style="background:var(--accent)"></i>Tailord picks</span>
     <span><i style="background:var(--ref)"></i>Existing models</span>
   </div>
   <div class="chart" id="front"></div>
@@ -265,7 +265,7 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;m
     <dt>result</dt><dd>18.0B dense-equivalent, 1,196 tok/s with the optimized schedule (8.1× Qwen3-30B-A3B in llama.cpp)</dd>
     <dt>cost</dt><dd>about 52B heal tokens (QAT + distillation) vs about 15T for pretraining; roughly 2k H100-hours</dd>
   </dl>
-  <p>The constraint costs only 6% of the objective because the free optimum already reuses the parent's expert shape. This is the practical path to OOpS_3090ti_txt.</p>
+  <p>The constraint costs only 6% of the objective because the free optimum already reuses the parent's expert shape. This is the practical path to Tailord_3090ti_txt.</p>
 </section>
 
 <section>
@@ -291,7 +291,7 @@ ul.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;m
   <div class="tbl"><table>
     <thead><tr><th>Variant</th><th class="n">Capacity</th><th class="n">tok/s</th><th>Note</th></tr></thead>
     <tbody>
-      <tr class="hl"><td>OOpS_3090ti_txt</td><td class="n">17.3B</td><td class="n">1,240</td><td>megakernel + MTP-2</td></tr>
+      <tr class="hl"><td>Tailord_3090ti_txt</td><td class="n">17.3B</td><td class="n">1,240</td><td>megakernel + MTP-2</td></tr>
       <tr><td>Without MTP</td><td class="n">17.3B</td><td class="n">820</td><td>MTP is worth 1.5×</td></tr>
       <tr><td>Kernel-per-op runtime</td><td class="n">17.3B</td><td class="n">287</td><td>megakernel is worth 2.9× before MTP</td></tr>
       <tr><td>Dense FFN, same active params</td><td class="n">1.4B</td><td class="n">1,726</td><td>MoE gives 12.7× capacity for −28% speed</td></tr>
@@ -352,7 +352,7 @@ const NS="http://www.w3.org/2000/svg";
 const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e};
 const FRONT=[[154,35.19],[164,34.28],[175,33.33],[186,33.01],[198,31.98],[212,31.56],[226,30.6],[240,30.24],[270,29.03],[290,28.07],[308,27.44],[328,26.81],[351,26.36],[375,25.77],[470,25.2],[502,24.76],[574,23.62],[614,23.2],[653,22.83],[695,22.32],[743,21.73],[798,21.34],[848,21.06],[905,20.31],[961,20.1],[1021,19.83],[1092,19.24],[1161,18.54],[1251,17.72],[1340,16.49],[1440,15.05],[1535,13.28],[1647,12.35],[1762,10.46],[1873,9.67],[1999,8.79],[2161,7.72],[2343,6.86],[2575,5.91],[2751,4.76],[2946,4.19],[3153,3.59],[3387,3.35],[3597,2.64],[4090,2.2],[4621,1.85],[5175,1.07],[5750,0.66]];
 const REFS=[["Qwen3-1.7B",358,1.35],["Qwen3-4B",215,3.48],["Qwen3-8B",143,6.09],["Qwen3-30B-A3B",276,14.0],["gpt-oss-20b",333,9.12]];
-const PICKS=[["OOpS_3090ti_txt",1240,17.25],["quality-first",203,31.9]];
+const PICKS=[["Tailord_3090ti_txt",1240,17.25],["quality-first",203,31.9]];
 function front(){
   const box=document.getElementById("front");box.innerHTML="";
   const W=720,H=400,m={l:52,r:18,t:14,b:44};

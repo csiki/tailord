@@ -11,7 +11,7 @@ Evidence tags: **[P]** primary source (paper/blog/code by the authors), **[C]** 
 1. **Megakernels are now a mainstream technique for batch-1 to small-batch decode.** It began with Hazy Research's Llama-1B "No Bubbles" kernel (May 2025: >1.5× over SGLang, ~2.5× over vLLM on H100, ~78% of HBM bandwidth). Since then: Hazy's TP-Llama-70B throughput megakernel (+22% over SGLang end to end), CMU/Michigan **MPK** (OSDI'26: 1.0–1.7× over vLLM/SGLang, A100 included), **Event Tensor** (MLSys'26), ByteDance **Triton-distributed `mega_triton_kernel`** (a Triton megakernel, ~1.4–1.7× over CUDA-graph torch at TP=8), **Cohere's production megakernel** (1.58× vLLM at bs=1 on H100), **Ada-MK** (Baidu, L20), **ForgeMegakernel** and **AutoMegaKernel** (agent-generated megakernels), and several consumer-GPU hobby kernels. Two of the hobby kernels run on the RTX 3090: Lucebox, 413 tok/s for Qwen3.5-0.8B against 267 tok/s for llama.cpp; and "MegaQwen", 527 tok/s for Qwen3-0.6B.
 2. **Every serious design converges on the same pattern.** It is a persistent kernel with one CTA per SM, running an on-device interpreter that walks a per-SM task or instruction queue built on the host. Each task is a tile of one op, often with ops fused (norm+QKV+RoPE, O-proj+residual, up/gate+SiLU, down+residual). Dependencies are tracked with fine-grained global-memory counters (a "scoreboard"), not grid barriers. Weight loads for the next task are issued before its activation dependencies are satisfied.
 3. **Where the time goes at bs=1.** Weights stream at near peak, but the dependent chain of activation store, flag, load and compute costs a few hundred ns to ~1 µs per stage. On B200, Hazy measured ~250 µs of a ~600 µs forward pass in activation store/load plus waits. **The megakernel wins by removing the ~3–5 µs per-kernel bubble (launch, drain/tail, ramp) and by overlapping weight streaming with these dependency waits.**
-4. **Expected gain on the 3090 Ti [E].** Ampere has no PDL, so CUDA graphs are the best non-megakernel baseline. The gain is roughly **1.1–1.2× for a 7–8B INT4 model**, **1.2–1.5× for a ~1B bf16 model**, and **1.5–2× for sub-0.5B models**. Measured 3090 data points (1.55× vs llama.cpp) agree. Smaller models (OOpS-scale) benefit most.
+4. **Expected gain on the 3090 Ti [E].** Ampere has no PDL, so CUDA graphs are the best non-megakernel baseline. The gain is roughly **1.1–1.2× for a 7–8B INT4 model**, **1.2–1.5× for a ~1B bf16 model**, and **1.5–2× for sub-0.5B models**. Measured 3090 data points (1.55× vs llama.cpp) agree. Smaller models (Tailord-scale) benefit most.
 5. **Triton is feasible for whole-model megakernels on sm_86, with caveats.** Triton-distributed proves the interpreter-plus-scoreboard design in pure Triton (Hopper). Upstream Triton now has the needed pieces:
    - `tl.atomic_*` with `sem`/`scope`
    - `tl.load(volatile=True)`
@@ -36,9 +36,9 @@ Evidence tags: **[P]** primary source (paper/blog/code by the authors), **[C]** 
    - hardcoded input-specific bypasses
    - calling torch or cuBLAS instead of the kernel
 
-   Re-tests cut claimed speedups substantially. Sakana's median went from 1.13× claimed to 0.82× on re-test. KernelBench-Verified cut the best model from 1.43× to 0.88× geomean. The OOpS evaluator must be a frozen, separate harness with hidden multi-distribution inputs, poisoned output buffers, a speed-of-light check, sanitizer runs and source audits.
-7. **Claude skills for kernels exist but are young.** Examples are HF `kernels` (`cuda-kernels`, `triton-kernels`), slowlyc/agent-gpu-skills (`triton-skill`, `cuda-skill`, `cutlass-skill`, `tilelang-skill`), AKO4ALL (an optimization-loop skill), fmh66 kernel-opt-agent, fla-org's `fla-triton-to-gluon` (high quality, and has an Ampere cp.async section) and GEAK v4 (AMD, Claude Code-driven). None targets sm_86 megakernels. OOpS should write ~8 small, project-specific skills (§5.3).
-8. **Modeling megakernels.** Use a discrete-event simulation over a **task DAG that is the same schedule IR the megakernel executes**. It has per-SM in-order queues, DRAM bandwidth shared processor-style with a saturation curve, task cost split into a dependency-free weight-load phase and a dependency-gated compute phase, and per-edge signal latency. Calibrate it with microbenchmarks and validate against in-kernel `%globaltimer` traces. Hazy's scheduler already contains a list-scheduling "simulator" (cost = bytes) for SM assignment; nobody has published a validated megakernel timeline predictor, so this is an OOpS opportunity.
+   Re-tests cut claimed speedups substantially. Sakana's median went from 1.13× claimed to 0.82× on re-test. KernelBench-Verified cut the best model from 1.43× to 0.88× geomean. The Tailord evaluator must be a frozen, separate harness with hidden multi-distribution inputs, poisoned output buffers, a speed-of-light check, sanitizer runs and source audits.
+7. **Claude skills for kernels exist but are young.** Examples are HF `kernels` (`cuda-kernels`, `triton-kernels`), slowlyc/agent-gpu-skills (`triton-skill`, `cuda-skill`, `cutlass-skill`, `tilelang-skill`), AKO4ALL (an optimization-loop skill), fmh66 kernel-opt-agent, fla-org's `fla-triton-to-gluon` (high quality, and has an Ampere cp.async section) and GEAK v4 (AMD, Claude Code-driven). None targets sm_86 megakernels. Tailord should write ~8 small, project-specific skills (§5.3).
+8. **Modeling megakernels.** Use a discrete-event simulation over a **task DAG that is the same schedule IR the megakernel executes**. It has per-SM in-order queues, DRAM bandwidth shared processor-style with a saturation curve, task cost split into a dependency-free weight-load phase and a dependency-gated compute phase, and per-edge signal latency. Calibrate it with microbenchmarks and validate against in-kernel `%globaltimer` traces. Hazy's scheduler already contains a list-scheduling "simulator" (cost = bytes) for SM assignment; nobody has published a validated megakernel timeline predictor, so this is an Tailord opportunity.
 
 ---
 
@@ -73,11 +73,11 @@ Source: [blog](https://hazyresearch.stanford.edu/blog/2025-05-27-no-bubbles), co
   | Warp sync | ~40 µs | |
   | Setup / barrier / page bookkeeping | ~80 µs | |
 
-  Load and store latency is ~500 ns each, and each instruction pays two of each. **Lesson for OOpS: at bs=1 on a fast GPU, the *latency chain* (not bandwidth) becomes the dominant term once bubbles are gone. On a 3090 Ti, bandwidth is 3.3× lower than H100, so the weight-stream term dominates more and the latency chain is relatively smaller.**
+  Load and store latency is ~500 ns each, and each instruction pays two of each. **Lesson for Tailord: at bs=1 on a fast GPU, the *latency chain* (not bandwidth) becomes the dominant term once bubbles are gone. On a 3090 Ti, bandwidth is 3.3× lower than H100, so the weight-stream term dominates more and the latency chain is relatively smaller.**
 - **Repo internals [C]** (cloned for this note):
   - `megakernels/scheduler.py` has several SM-assignment policies: round-robin, zig-zag, wave, pool and **DAG list scheduling** (`assign_dag_to_sms`). The DAG scheduler keeps a heap of SM finish times and a ready heap ordered by largest cost, and assigns each ready instruction to the earliest-free SM. Each instruction class has a `cost(globs)` that returns roughly bytes loaded (e.g. `blocks × qkv_block_size × hidden_size`). **This is a crude per-SM timeline simulator used for scheduling.**
   - `megakernels/python_vm.py` is a **Python reference interpreter** that executes the same serialized instruction stream with torch ops.
-  - `scripts/diff_test.py` diffs the megakernel against the Python VM op by op (`stop_after_op`, `layer_limit`). This is the right correctness-debugging pattern for OOpS.
+  - `scripts/diff_test.py` diffs the megakernel against the Python VM op by op (`stop_after_op`, `layer_limit`). This is the right correctness-debugging pattern for Tailord.
 
 ### 1.2 Hazy Research — throughput / tensor-parallel megakernel (Sept 2025) [P]
 
@@ -119,9 +119,9 @@ Source: [arXiv 2512.22219](https://arxiv.org/abs/2512.22219) / [OSDI'26](https:/
 
 ### 1.5 Event Tensor (MLSys'26) [P/S]
 
-[arXiv 2604.13327](https://arxiv.org/abs/2604.13327) generalizes scalar semaphores into **multi-dimensional "event tensors"** in the compiler IR. Dimensions can stay symbolic, so one persistent kernel covers many shapes, and data-dependent dynamism such as MoE routing becomes index maps from task coordinates to event coordinates. It supports both static (per-SM queues) and dynamic (atomic pop) scheduling. **Static scheduling won on dense transformers at all batch sizes; dynamic won on MoE.** The deck puts each kernel boundary at 5–10 µs. Benchmarks are on B200. The design choice matters for OOpS: dense, fixed-shape decode should use **static** per-SM queues.
+[arXiv 2604.13327](https://arxiv.org/abs/2604.13327) generalizes scalar semaphores into **multi-dimensional "event tensors"** in the compiler IR. Dimensions can stay symbolic, so one persistent kernel covers many shapes, and data-dependent dynamism such as MoE routing becomes index maps from task coordinates to event coordinates. It supports both static (per-SM queues) and dynamic (atomic pop) scheduling. **Static scheduling won on dense transformers at all batch sizes; dynamic won on MoE.** The deck puts each kernel boundary at 5–10 µs. Benchmarks are on B200. The design choice matters for Tailord: dense, fixed-shape decode should use **static** per-SM queues.
 
-### 1.6 ByteDance Triton-distributed `mega_triton_kernel` — the closest precedent for OOpS [P/C]
+### 1.6 ByteDance Triton-distributed `mega_triton_kernel` — the closest precedent for Tailord [P/C]
 
 Docs: [Mega Triton Kernel demo](https://triton-distributed.readthedocs.io/en/latest/getting-started/megakernel/megakernel.html); paper for the base system: [arXiv 2504.19442](https://arxiv.org/abs/2504.19442). I sparse-cloned `python/triton_dist/mega_triton_kernel` (~2.9 kLOC core+kernels).
 
@@ -210,7 +210,7 @@ Assumptions:
 
 | Model (decode, bs=1, short ctx) | Weight bytes | BW floor | Kernels/token (graph) | Bubble total | Graph-based est. | Megakernel est. | Speedup |
 |---|---|---|---|---|---|---|---|
-| ~0.3B bf16 (OOpS-scale), 24 layers | 0.6 GB | 0.6 ms | ~170 | 0.5–0.7 ms | ~1.3–1.5 ms | ~0.85–0.95 ms | **~1.5–1.7×** |
+| ~0.3B bf16 (Tailord-scale), 24 layers | 0.6 GB | 0.6 ms | ~170 | 0.5–0.7 ms | ~1.3–1.5 ms | ~0.85–0.95 ms | **~1.5–1.7×** |
 | Llama-3.2-1B bf16, 16 layers | 2.47 GB | 2.45 ms | ~115–200 | 0.35–0.8 ms | ~3.4–3.9 ms | ~3.1–3.2 ms | **~1.1–1.25×** |
 | 7–8B INT4 (~4.5 GB), 32 layers | 4.5 GB | 4.5 ms | ~230–400 | 0.7–1.6 ms | ~6.2–7.2 ms | ~5.7–6.0 ms | **~1.08–1.2×** |
 
@@ -219,7 +219,7 @@ Graph-based estimates divide weight bytes by ~85% of peak BW and add the bubbles
 Notes:
 - Measured on a 3090: Lucebox gets 413 vs 267 tok/s (1.55×) on 0.8B against llama.cpp. llama.cpp itself is not graph-optimal for tiny models, so treat 1.55× as an upper-ish bound for ~1B.
 - These estimates are consistent with MPK's statement that gains are larger on smaller models.
-- **For OOpS architecture search, this means the per-op overhead term is a first-class architectural cost.** Many thin layers are expensive without a megakernel and much cheaper with one. The runtime model must know which execution regime is assumed (see §6).
+- **For Tailord architecture search, this means the per-op overhead term is a first-class architectural cost.** Many thin layers are expensive without a megakernel and much cheaper with one. The runtime model must know which execution regime is assumed (see §6).
 - In-SMEM fusion on sm_86 is constrained by **≤99 KB SMEM per block**. A 2048-wide bf16 hidden vector is 4 KB and trivially SMEM-resident, so RMSNorm can be recomputed redundantly per CTA. Per-SM weight tiles must be streamed in ~16 KB pages, and 5–6 pages fit alongside working buffers.
 - The 6 MB L2 means activations (KBs) always round-trip through L2, not DRAM. L2-prefetching the *next layer's* weights is mostly useless because they get evicted (emre570 measured +1.7%). Prefetching the *next op's* weights, only a few MB ahead, helped 9.5%. The prefetch horizon must be ≲ L2 / 2.
 
@@ -265,7 +265,7 @@ Notes:
 7. **Memory-model subtleties.** The producer must `debug_barrier()` (all threads' stores done) and then do a release-store from one thread. The consumer does an acquire-load, then `debug_barrier()`. Readers of data written by other SMs must not hit stale L1: use `cache_modifier=".cg"` (L2-only) on activation loads, or rely on acquire semantics. Weights can be `.ca`/evict_last.
 8. **sm_86 specifics.** Triton's `cp.async.bulk` and TMA paths are absent, `num_stages` 2–4 is typical, and SMEM is ≤99 KB per block. The triton_dist prefetch task needs rewriting, and triton_dist itself is NVSHMEM-oriented and Hopper-tested, so **port the design, not the package**.
 
-### 3.3 Triton vs CUDA/CUTLASS/TK for OOpS
+### 3.3 Triton vs CUDA/CUTLASS/TK for Tailord
 
 | Criterion | Triton (+Gluon) | CUDA + TK/CuTe | Notes |
 |---|---|---|---|
@@ -273,12 +273,12 @@ Notes:
 | Peak BW at bs=1 GEMV | Likely 75–85% with care (same CUDA-core loads) | 80–90% | Main risk in Triton is control over load vectorization and the spin loop |
 | Cross-task SMEM paging | Gluon only | Native | |
 | Register control per task | None (global max) | `__launch_bounds__`, per-role `setmaxnreg` (Hopper only) | |
-| Agent-friendliness / iteration speed | High (Python, JIT, LLMs write Triton well) | Medium | Important since OOpS wants agents to optimize megakernels |
+| Agent-friendliness / iteration speed | High (Python, JIT, LLMs write Triton well) | Medium | Important since Tailord wants agents to optimize megakernels |
 | Tie-in to architecture search (generate from IR) | Easy (codegen Python source as triton_dist does) | Moderate (templated C++) | |
 | Portability (AMD/next GPU) | High | Low | |
 
 **Recommendation.**
-- **(1)** Build the OOpS megakernel as a **Triton interpreter generated from an OOpS schedule IR**, following triton_dist's structure. The IR consists of:
+- **(1)** Build the Tailord megakernel as a **Triton interpreter generated from an Tailord schedule IR**, following triton_dist's structure. The IR consists of:
   - task types with Triton bodies
   - fixed-width descriptors
   - per-SM static queues
@@ -327,7 +327,7 @@ Notes:
 8. Exploiting tolerance: `atol=1e-2` on outputs of magnitude 1e-3.
 9. In megakernels specifically: a missing dependency wait that "passes" because timing happened to order things. **Races that pass tests are a form of reward hacking.**
 
-### 4.3 Best practices for the OOpS evaluator (anti-reward-hacking spec)
+### 4.3 Best practices for the Tailord evaluator (anti-reward-hacking spec)
 
 - **Separation.** The harness lives in a read-only directory the agent cannot edit. It imports the candidate as a module, and runs in a fresh process per evaluation (no state carry-over). An AST/grep audit forbids `torch.*` compute ops, `cublas`, `F.` and `aten` in candidate kernel code paths, except allow-listed glue.
 - **Inputs.** Hidden seeds, ≥4 distributions (normal, uniform, heavy-tailed Laplace/lognormal, structured with outliers and exact zeros), several shapes including non-multiples of the block size, and inputs regenerated between correctness and timing runs. **Two different random inputs must produce outputs that differ**, which defeats caching and constants.
@@ -344,7 +344,7 @@ Notes:
 
 ### 5.1 What exists (Oct 2026)
 
-| Skill / repo | Scope | Usefulness for OOpS |
+| Skill / repo | Scope | Usefulness for Tailord |
 |---|---|---|
 | [anthropics/skills](https://github.com/anthropics/skills) | docs, design, MCP, webapp testing | nothing GPU-specific |
 | HF `kernels` skills ([agents guide](https://huggingface.co/docs/kernels/builder/agents-guide)): `cuda-kernels`, `triton-kernels`, `rocm-kernels`, `xpu-kernels`, `cpu-kernels` | full kernel-builder project (kernel, torch bindings, tests, micro + e2e benchmark), H100/A100/T4 focus | good template for *project structure* and "isolated vs e2e benchmark" discipline; not sm_86/megakernel aware |
@@ -357,16 +357,16 @@ Notes:
 | GEAK v4 (AMD) | multi-agent optimizer driven by Claude Code, whole-workload | architecture reference (generation/eval/reflection agents) |
 | NVIDIA TileGym cuTile→Triton skill | conversion | n/a |
 
-**Gaps:** nothing covers sm_86-specific tuning, persistent/megakernel task authoring, scoreboard correctness, in-kernel tracing, or a hardened evaluator. Those are exactly OOpS's needs.
+**Gaps:** nothing covers sm_86-specific tuning, persistent/megakernel task authoring, scoreboard correctness, in-kernel tracing, or a hardened evaluator. Those are exactly Tailord's needs.
 
-### 5.2 Design principles for OOpS skills
+### 5.2 Design principles for Tailord skills
 
 - Keep each SKILL.md short, around 150–300 lines, with a precise `description` trigger. Put bulky references in `references/`, and point to pinned source checkouts (slowlyc pattern).
 - Every skill that changes code ends in a **gate command** that the agent must run and paste the result of (fla pattern). No claims without artifacts (fmh66 pattern).
 - Gate scripts live in `/u/proj/oops/scripts/` and are frozen, not editable by the optimizing agent, which is the anti-reward-hacking requirement.
 - Encode hardware facts once, in `hw/rtx3090ti.yaml`, and reference them from skills.
 
-### 5.3 Proposed OOpS skills
+### 5.3 Proposed Tailord skills
 
 1. **`write-triton-kernel-sm86`** covers:
    - template choices (GEMV via `tl.sum` vs `tl.dot` M≥16 padding; persistent loop; `num_stages` 2–4)
@@ -379,7 +379,7 @@ Notes:
 2. **`verify-kernel-correctness`** runs the frozen harness from §4.3: hidden multi-distribution inputs, NaN-poisoned outputs, input-mutation check, fp64 reference, dtype tolerances, output-varies-with-input check, compute-sanitizer racecheck/memcheck on small shapes, and the forbidden-call AST audit.
 3. **`benchmark-kernel`**: locked clocks, L2 flush, CUDA events on the current stream, median/IQR, **SOL fraction** (bytes/1008 GB/s, flops/peak) reported alongside time, and a flag on >95% SOL or >1.3× jumps. Emits a JSON record consumed by the perf-model calibration DB.
 4. **`profile-kernel-ncu`**: the exact `ncu --set full` / targeted metrics (`dram__throughput`, `lts__t_sector_hit_rate`, `smsp__warp_issue_stalled_*`, `sm__throughput`, `launch__registers_per_thread`, achieved occupancy). Also `nsys` for timelines, how to read stall reasons for GEMV vs attention, and the replay pitfalls (ncu serializes kernels, so it cannot see megakernel inter-SM behavior; use the tracer instead).
-5. **`megakernel-add-task`**: how to add a task type to the OOpS Triton megakernel:
+5. **`megakernel-add-task`**: how to add a task type to the Tailord Triton megakernel:
    - descriptor fields and the tile-dependency declaration in the schedule IR
    - body template: weight loads before `wait_deps`, `.cg` activation loads, `debug_barrier` + release-store
    - register budget check against the global maximum
@@ -404,9 +404,9 @@ Notes:
   - AMK and ForgeMegakernel search by measurement.
 - Adjacent work: LIMINAL (analytical LLM decode model), Sim-FA (simulator consuming Proton traces), KPerfIR (compiler-centric in-kernel profiling) and Accel-Sim (too slow for search). See doc 01 for the general taxonomy.
 
-### 6.2 Proposed OOpS megakernel model (extends doc 01 §3.3)
+### 6.2 Proposed Tailord megakernel model (extends doc 01 §3.3)
 
-**Single source of truth.** The OOpS schedule IR (tasks, tile dependencies, per-SM queues) feeds both (a) the megakernel codegen and (b) the simulator.
+**Single source of truth.** The Tailord schedule IR (tasks, tile dependencies, per-SM queues) feeds both (a) the megakernel codegen and (b) the simulator.
 
 **Task cost model.** Each task *i* has:
 - `B_w,i`: weight bytes (DRAM; dependency-free, can start at task dispatch, or earlier if prefetch is modeled)
@@ -462,7 +462,7 @@ Here L is the number of layers, S the dependent stages per layer, and the second
 
 ---
 
-## 7. Concrete plan for OOpS (summary)
+## 7. Concrete plan for Tailord (summary)
 
 1. **Week 1:**
    - Upgrade Triton to a version with `launch_cooperative_grid` and Gluon Ampere.

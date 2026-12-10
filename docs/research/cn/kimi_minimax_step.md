@@ -1,6 +1,6 @@
 # Moonshot (Kimi), MiniMax, StepFun — primary-source architecture review (2024 → Oct 2026)
 
-Generated 2026-10-28 for OOpS (target: RTX 3090 Ti, 24 GB, sm_86, ~1 TB/s, no FP8).
+Generated 2026-10-28 for Tailord (target: RTX 3090 Ti, 24 GB, sm_86, ~1 TB/s, no FP8).
 Companion: `kimi_minimax_step_ops.yaml`. Supersedes/corrects `02_llm_architectures.md` §3.3, §3.4, §3.7 (Step-3 part).
 
 How claims are tagged:
@@ -12,7 +12,7 @@ All vendor benchmark numbers are vendor-reported.
 
 ---
 
-## 0. TL;DR for OOpS
+## 0. TL;DR for Tailord
 
 1. **Scale-proven linear hybrid.** The only scale-proven linear-attention hybrid in this set that has *not* been abandoned is **KDA + NoPE-MLA at 3:1**.
    - Kimi Linear: 48B-A3B, 1.4T and 5.7T tokens.
@@ -37,7 +37,7 @@ All vendor benchmark numbers are vendor-reported.
 5. **3090 Ti batch-1 decode.**
    - KV for M2-style full GQA-8 (62 layers) is 248 KiB/token, i.e. 32 GB at 128k: impossible.
    - Kimi-Linear-style 3:1 KDA/MLA needs 8 KB/token plus 40 MiB fixed state [estimate], about 1 GB at 128k. This is the right shape for a 24 GB card.
-   - MSA's kernel is **SM100-only**, and FlashKDA is CUTLASS (FLA Triton KDA runs on Ampere), so OOpS must write its own sm_86 kernels for both.
+   - MSA's kernel is **SM100-only**, and FlashKDA is CUTLASS (FLA Triton KDA runs on Ampere), so Tailord must write its own sm_86 kernels for both.
 
 ---
 
@@ -224,7 +224,7 @@ All vendor benchmark numbers are vendor-reported.
 - Prefill: 2.3× faster at 512k, 2.9× at 1M.
 - Batch-1 TPOT: about 2.2–2.3× faster at 1M.
 - Large-batch TPOT: 6.3× faster at 1M (1.84 vs 11.48 ms). This comes from the bigger batch allowed by 75% less KV.
-- *Correction:* the 6.3× is a larger-batch number. For OOpS batch 1, use ~2×.
+- *Correction:* the 6.3× is a larger-batch number. For Tailord batch 1, use ~2×.
 
 **Released checkpoint**
 - **5.7T tokens**.
@@ -593,7 +593,7 @@ All vendor benchmark numbers are vendor-reported.
 - MoE: layers 4–59. 48 experts, top-3, f_e = 5120, plus a 5120 shared expert (config). Sparsity ≈ 0.08.
 - 65,536 context.
 
-**Decode-cost analysis** (the template for OOpS)
+**Decode-cost analysis** (the template for Tailord)
 
 | Attention | Arithmetic intensity (8-bit KV) |
 |---|---|
@@ -683,7 +683,7 @@ All vendor benchmark numbers are vendor-reported.
 
 ## 4. Hybrid failure lessons (what defines a "safe" hybrid)
 
-| # | Evidence | Lesson for OOpS search space |
+| # | Evidence | Lesson for Tailord search space |
 |---|---|---|
 | F1 | MiniMax-01 1–3B: pure lightning fails NIAH; hybrid fixes it [primary] | Never pure linear; include softmax/global layers. |
 | F2 | M2 blog: 7:1 lightning hybrid → multi-hop reasoning deficits at scale, invisible on MMLU/BBH/MATH/LongBench [primary, no numbers] | Don't trust short-context leaderboards; 7:1 ratio is unsafe; evaluate multi-hop/MRCR. |

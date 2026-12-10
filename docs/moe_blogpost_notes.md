@@ -1,4 +1,4 @@
-# Notes: "The Ultimate MoE Training Handbook" (HF, 2026-11-05) — what applies to oops
+# Notes: "The Ultimate MoE Training Handbook" (HF, 2026-11-05) — what applies to Tailord
 
 Source: https://huggingface.co/spaces/huggingface/moe-blogpost (iframe; content at
 https://huggingface-moe-blogpost.hf.space/, plain text at `/llms.txt`). Authors: Tazi, von Werra, Wolf. A

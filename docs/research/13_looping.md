@@ -32,7 +32,7 @@ without new evidence"). Simulator knob: `docs/user_research/oops_profiling/arch_
 | Closing the Loop (Qwen3-1.7B retrofit) | one input-mix scalar + smoothed exit loss; beats equally continued dense on all benches | cheap recipe |
 | McLeish retrofit (Llama-3.2-1B/OLMo/TinyLlama) | beats post-training base on GSM8K/MATH at equal compute; scratch needs ~950B tok to match | init from pretrained ≫ scratch |
 
-Rule of thumb for `oops` capacity bookkeeping: **knowledge ×1.0, reasoning/math/code ×(1 + 0.2…0.6) for a 2–3 loop
+Rule of thumb for Tailord capacity bookkeeping: **knowledge ×1.0, reasoning/math/code ×(1 + 0.2…0.6) for a 2–3 loop
 retrofit of half the stack**; gate categories expected to move: math, code > code_ll, lm > knowledge ≈ 0,
 long_context unknown (KV per loop!).
 

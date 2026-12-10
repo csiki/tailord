@@ -1,6 +1,6 @@
 # tailord — Hardware-Tailored LLMs: Plan v3
 
-*2026-11-01. Supersedes v2 (`plan/archive_PLAN_v2.md`). Merges our measured stack with the user's independent research (`OOpS 3090 Ti Designs.md`, `OOpS RTX 3090 Ti profiling plan.md`, `docs/user_research/oops_profiling/`). Audits: `docs/user_research/critique_simulator.md`, `critique_quality.md`, `measured_moe_3090ti.md`, `sim_recal/`.*
+*2026-11-01. Supersedes v2 (`plan/archive_PLAN_v2.md`). Merges our measured stack with the user's independent research (`Tailord 3090 Ti Designs.md`, `Tailord RTX 3090 Ti profiling plan.md`, `docs/user_research/oops_profiling/`). Audits: `docs/user_research/critique_simulator.md`, `critique_quality.md`, `measured_moe_3090ti.md`, `sim_recal/`.*
 
 ---
 

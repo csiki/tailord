@@ -1,6 +1,6 @@
 # Critique: the user's RTX 3090 Ti simulator + architecture search, checked against our measurements
 
-2026-11-01, CPU only. Subject: `docs/user_research/oops_profiling/` (hw.py, sim.py, sim3.py, graph3.py, arch.py, perf.py, spec.py, mix.py, final_table.py, profiling/mk_opt.py, report.html, final.html), plus `OOpS 3090 Ti Designs.md` and `OOpS RTX 3090 Ti profiling plan.md`.
+2026-11-01, CPU only. Subject: `docs/user_research/oops_profiling/` (hw.py, sim.py, sim3.py, graph3.py, arch.py, perf.py, spec.py, mix.py, final_table.py, profiling/mk_opt.py, report.html, final.html), plus `Tailord 3090 Ti Designs.md` and `Tailord RTX 3090 Ti profiling plan.md`.
 Our data: `hw/3090ti/constants.yaml`, `hw/3090ti/dram_vs_ctas_run/constants.yaml`, `data/measurements/{gemv,megakernel,des_calibration,attn_gdn,fast_ops,fast_decode}`, `docs/baselines_3090ti.md`, `docs/fast_decode_3090ti.md`, README (megakernel v0), `plan/PLAN.md`.
 Method: I copied their code into a scratch dir and ran it unchanged, then ran it again with constants swapped and monkey-patched hooks. The scripts are in `docs/user_research/sim_recal/` (`scen.py` is the scenario runner, described in §2). Every "before" number below reproduces their published figure exactly.
 

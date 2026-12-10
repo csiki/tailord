@@ -1,6 +1,6 @@
 # Qwen (Alibaba), Ant Group (inclusionAI) and ByteDance Seed: architecture review, 2024 to Oct 2026
 
-Compiled 2026-10-28 for OOpS. The target is an RTX 3090 Ti: 24 GB, sm_86, about 1 TB/s, no FP8, and batch-1 decode that is bandwidth-bound.
+Compiled 2026-10-28 for Tailord. The target is an RTX 3090 Ti: 24 GB, sm_86, about 1 TB/s, no FP8, and batch-1 decode that is bandwidth-bound.
 
 Tags:
 

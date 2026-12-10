@@ -1,6 +1,6 @@
-# 01 — GPU Runtime Modeling for OOpS (target: RTX 3090 Ti, GA102, sm_86)
+# 01 — GPU Runtime Modeling for Tailord (target: RTX 3090 Ti, GA102, sm_86)
 
-*Research note, 2026-10-28. Scope: what the 3090 Ti actually is, which performance-modeling approaches exist and how accurate/fast they are, how to model sequences/graphs/megakernels, how to measure, and a concrete proposed design for the OOpS cost model.*
+*Research note, 2026-10-28. Scope: what the 3090 Ti actually is, which performance-modeling approaches exist and how accurate/fast they are, how to model sequences/graphs/megakernels, how to measure, and a concrete proposed design for the Tailord cost model.*
 
 Conventions: "peak" = datasheet/whitepaper arithmetic at boost clock; "achievable" = what microbenchmarks/good kernels reach. Where a number is my derivation or an estimate not directly found in a source, it is marked **(derived)** or **(estimate — measure)**. Anything marked "measure" should be the first thing our microbenchmark suite pins down.
 
@@ -10,7 +10,7 @@ Conventions: "peak" = datasheet/whitepaper arithmetic at boost clock; "achievabl
 
 1. **The 3090 Ti is a GeForce GA102 with the full 84 SMs at ~1.86 GHz boost, 6 MB L2 and 1008 GB/s GDDR6X.** Its two most model-relevant quirks: (a) tensor-core FP16/BF16 **with FP32 accumulate runs at half rate** (80 TFLOPS dense) versus FP16 accumulate (160 TFLOPS dense) — confirmed both in NVIDIA's GA102 whitepaper and by microbenchmarks on a sibling GA10x part; (b) the compute:bandwidth ridge is high (~79 FLOP/B at FP32-acc, ~159 at FP16-acc) while L2 is small (6 MB), so batch-1 decode is purely bandwidth+overhead bound and small-batch prefill sits right on the ridge.
 2. **No single published model is validated on sm_86 GeForce for LLM kernels.** The best accuracy for GEMM/attention/decode kernels in 2025–2026 comes from *hybrid* models: **roofline/tile-level analytical structure × a learned efficiency factor**, calibrated on the target GPU (KernelSight-LM Tier B: ~3.8% mean per-kernel MAPE; NeuSight: ~9% cross-GPU; GPU-Tile-Sim tile-graph simulation: 1.2–8.7% MAPE on A100/H100). Pure analytical (roofline) is off by 2x+ for small/irregular kernels; pure learned models extrapolate badly; cycle-level simulators (Accel-Sim) are ~14–15% MAPE and 10^4–10^6x too slow for search.
-3. **Because OOpS generates both the architecture and its kernels, we can do better than generic predictors**: model *our own kernel templates* at tile granularity (CTA tile → waves → kernel), with a measured efficiency residual per template, a discrete-event "SM-slot" simulator for fused/persistent megakernels, and a cached/tabulated fast path for the search loop. Target: <5% per-kernel MAPE inside the calibrated region, <10% outside, <5% end-to-end tok/s.
+3. **Because Tailord generates both the architecture and its kernels, we can do better than generic predictors**: model *our own kernel templates* at tile granularity (CTA tile → waves → kernel), with a measured efficiency residual per template, a discrete-event "SM-slot" simulator for fused/persistent megakernels, and a cached/tabulated fast path for the search loop. Target: <5% per-kernel MAPE inside the calibrated region, <10% outside, <5% end-to-end tok/s.
 4. **Measurement on a GeForce card needs care**: clock locking (`-lgc`) usually works on Ampere GeForce but memory-clock locking often doesn't; Nsight Compute locks clocks to *base* by default; L2 must be flushed between timed reps; and the GPU may be shared, so every measurement must be tagged with NVML clocks/power/other-process state and rejected when contaminated.
 
 ---
@@ -74,7 +74,7 @@ The A100, by contrast, reaches ~1004 FMA/clk/SM regardless of accumulator type. 
 - **Absent (Hopper/Blackwell only):** TMA (`cp.async.bulk.tensor`), `wgmma`, thread-block clusters / distributed shared memory, FP8, TMEM/`tcgen05`. Consequence: on sm_86 the producer/consumer pipeline is built from `cp.async` multi-stage buffers + `ldmatrix` + `mma.sync`, and **operand delivery (address generation, ldmatrix issue, register pressure) is part of the critical path** — unlike Hopper where TMA/wgmma offload it. Tile-level models must therefore count *issue slots* too, not only FLOPs and bytes.
 - **L2 persistence on a 6 MB L2 is of limited value** (forum report: same hit rate with a 1 MB window on a 3090; [thread](https://forums.developer.nvidia.com/t/wanted-to-know-about-setting-aside-l2-cache-memory/289936)). Useful for KV-cache/activation pinning in small megakernels; not a big lever. Persisting lines outlive the kernel and reduce L2 for others — model as reduced effective L2.
 
-### 1.4 Implications for OOpS architecture design (worth flagging now)
+### 1.4 Implications for Tailord architecture design (worth flagging now)
 
 - **FP16-accumulate GEMMs are 2× faster than FP32-accumulate on this card** — a first-class design axis (numerics risk; maybe usable for some projections with K-splitting / periodic FP32 promotion). INT8 is another 2× on top (4× vs BF16).
 - Batch-1 decode time ≈ (bytes of weights + KV read per token) / ~0.9 TB/s + per-kernel overheads. With ~100 kernels/token at ~3–5 µs each, overhead is 0.3–0.5 ms/token — comparable to streaming ~300–450 MB of weights. This is why megakernels/CUDA graphs matter: a recent study finds batch-1 decode is "memory-bound but not bandwidth-limited", with CUDA graphs giving 1.26× on H100 but only 1.03× on a slow-memory L4 ([arXiv 2605.30571](https://arxiv.org/abs/2605.30571)). The 3090 Ti sits in between.
@@ -86,7 +86,7 @@ The A100, by contrast, reaches ~1004 FMA/clk/SM regardless of accumulator type. 
 
 ### 2.1 Taxonomy
 
-| Class | Examples | Granularity | Reported accuracy | Cost / query | Fit for OOpS |
+| Class | Examples | Granularity | Reported accuracy | Cost / query | Fit for Tailord |
 |---|---|---|---|---|---|
 | Roofline | classic, hierarchical roofline (L1/L2/DRAM ceilings) | op | Often >2× off for small/irregular kernels; naive roofline >95% error on some kernels ([arXiv 2605.04178](https://arxiv.org/abs/2605.04178)) | ns | upper bound / feature only |
 | Analytical GPU models | MWP-CWP (Hong & Kim), GPUMech, microbenchmark-driven per-arch models | kernel/warp | 1.3% MAE on B200 for 21 hand-modeled kernels ([2605.04178](https://arxiv.org/abs/2605.04178)) — but requires per-kernel modeling effort | µs | good when we own the kernels |
@@ -185,11 +185,11 @@ For a full decode step: `T_step = T_megakernel_or_graph + T_host_serial` (sampli
 
 ---
 
-## 5. Recommendation: the OOpS GPU runtime model
+## 5. Recommendation: the Tailord GPU runtime model
 
 ### 5.1 Design principles
 
-1. **Model what we control.** OOpS emits its own kernels from a finite set of templates (GEMM/GEMV with tile configs, split-K, flash-style attention fwd/decode, norms/elementwise epilogues, megakernel task types). Model *templates at tile level*, not arbitrary CUDA. Library kernels (cuBLAS) are handled as templates whose selected config we record.
+1. **Model what we control.** Tailord emits its own kernels from a finite set of templates (GEMM/GEMV with tile configs, split-K, flash-style attention fwd/decode, norms/elementwise epilogues, megakernel task types). Model *templates at tile level*, not arbitrary CUDA. Library kernels (cuBLAS) are handled as templates whose selected config we record.
 2. **Physics first, learn only the residual.** Structure: analytical tile/wave/roofline model gives `t_phys`; learned η corrects it multiplicatively, bounded (`η ≥ 1` against hard roofline; `t ≥ t₀`). This is what makes NeuSight/KernelSight generalize, and it keeps the model honest outside the calibrated region.
 3. **Measure the target heavily.** We have the exact GPU; Tier-B-style calibration (dense microbenchmark sweeps, interpolate inside, learned fallback outside) is the most accurate known recipe (~3–4% mean per kernel).
 4. **Two speeds.** A fast evaluator for the search loop (memoized tables, µs per op), and a slower, higher-fidelity tile-graph/event simulator for fused kernels and megakernels, used to fill the tables and to validate finalists.
@@ -210,7 +210,7 @@ L1  Tile model per kernel template τ with config c (tile Tm×Tn×Tk, stages S, 
     kernel time = waves·CTA_time adjusted for tail (+ Stream-K/persistent variant)
     → t_phys(τ, c, shape, cache_ctx)
 L2  Residual: t = max(t_phys · η(features), t0)
-    η: in-region = interpolation over measured grid (exact shapes OOpS uses are measured directly);
+    η: in-region = interpolation over measured grid (exact shapes Tailord uses are measured directly);
        out-of-region = small monotone GBDT / bounded MLP on dimensionless features
        (AI/ridge, waves, tail fraction, occupancy, per-SM bytes, L2 residency, K-steps, stages)
 L3  Graph/sequence model: Σ kernels + gaps + L2 carry-over (reuse-distance over op DAG)

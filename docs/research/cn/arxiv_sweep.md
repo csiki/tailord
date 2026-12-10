@@ -1,6 +1,6 @@
 # arXiv sweep: efficient-LLM components from Chinese universities and labs (2025-01 to 2026-10)
 
-Generated 2026-10-28 for OOpS (target: RTX 3090 Ti, 24 GB, sm_86, ~1008 GB/s, no FP8).
+Generated 2026-10-28 for Tailord (target: RTX 3090 Ti, 24 GB, sm_86, ~1008 GB/s, no FP8).
 Companion file: `arxiv_sweep_ops.yaml` (operator records in the `02_op_catalog.yaml` notation).
 
 ## Method and caveats
@@ -144,7 +144,7 @@ Gaps where I searched and found no strong CN paper (2026): a Gated DeltaNet succ
 
 ---
 
-## 2. Top-20 deep notes (ranked for OOpS: decode relevance first, then scale evidence)
+## 2. Top-20 deep notes (ranked for Tailord: decode relevance first, then scale evidence)
 
 The 3090 Ti target means batch-1 decode is about `bytes_read_per_token / 1.0 TB/s`. Useful components therefore (i) read fewer weight bytes per token (sparse params, lookup tables), (ii) read fewer KV/state bytes per token (sparse attention, latent KV, recurrence), or (iii) produce more tokens per weight pass (block diffusion, MTP, loop-parallel tricks that turn spare FLOPs into tokens). The 3090 Ti has about 80-160 TFLOPS of fp16 against ~1 TB/s, so the hardware ridge is near 80-160 FLOP/B. A batch-1 GEMV runs at ~1 FLOP/B. That leaves about 50x of idle compute per weight byte, and (iii) is the cheapest way to use it.
 
@@ -152,88 +152,88 @@ The 3090 Ti target means batch-1 decode is about `bytes_read_per_token / 1.0 TB/
 - **Component:** Train a normal AR model, then run a short adaptation that makes each block of B tokens (4-64) bidirectional within the block and causal across blocks. At inference, blocks are generated AR (exact KV cache across blocks) and the tokens inside a block are denoised in parallel with confidence thresholding.
 - **Scale:** 1.7B-30B, dense and MoE. The 30B MoE beats its AR counterpart on GPQA and ChemBench.
 - **Speed:** over 5x theoretical tokens per forward; 2.3x wall-clock on H200 in the latency regime. Larger models tolerate more aggressive thresholds.
-- **Why it matters for OOpS:** At batch 1, a forward pass over B=16 tokens costs about the same weight bytes as one token. Tokens per forward of ~2.5-5 is a direct 2.5-5x decode multiplier on a bandwidth-bound GPU. The architecture is unchanged (block-causal mask only), so it composes with any token mixer that supports chunked prefill. Recurrent and linear layers need chunk-parallel forms within the block, and GDN/Lightning already have them.
+- **Why it matters for Tailord:** At batch 1, a forward pass over B=16 tokens costs about the same weight bytes as one token. Tokens per forward of ~2.5-5 is a direct 2.5-5x decode multiplier on a bandwidth-bound GPU. The architecture is unchanged (block-causal mask only), so it composes with any token mixer that supports chunked prefill. Recurrent and linear layers need chunk-parallel forms within the block, and GDN/Lightning already have them.
 - **Risks:** Quality drops at high parallelism on open-ended text. Gains are largest on structured tasks (math, code). Open code: JetAstra/SDAR. Models: JetLM on HF.
 
 ### 2. InfLLM-V2 (2509.24663) + MiniCPM4 (2506.07900): switchable dense/sparse attention [S=A, D=H]
 - **Component:** Block-sparse attention that **reuses the dense GQA K/V projections with zero new parameters**, unlike NSA's three branches and gates. Keys are mean-pooled into block representatives, each query group picks its top-k blocks plus initial and local blocks, and the model can switch to dense for short inputs. Pretraining stays short and dense; long-context SFT switches sparsity on.
 - **Scale:** MiniCPM4-8B and 4.1-8B, trained on ~8T tokens (N).
 - **Results:** 4x faster than dense, retaining 98.1% (long-context understanding) and 99.7% (CoT) of dense quality.
-- **OOpS:** For long contexts on a 24 GB GPU, decode KV reads go from t to ~t/stride + k*B. The KV still has to be stored, so this addresses bandwidth but not capacity. It is the cheapest drop-in to retrofit because it adds no parameters. Kernel: CUDA in CPM.cu (open). Porting to sm_86 should be straightforward since no FP8 is needed.
+- **Tailord:** For long contexts on a 24 GB GPU, decode KV reads go from t to ~t/stride + k*B. The KV still has to be stored, so this addresses bandwidth but not capacity. It is the cheapest drop-in to retrofit because it adds no parameters. Kernel: CUDA in CPM.cu (open). Porting to sm_86 should be straightforward since no FP8 is needed.
 
 ### 3. MiniCPM-SALA (2602.11761): sparse + linear hybrid at 1:3 [S=A, D=H]
 - InfLLM-V2 sparse layers mixed with Lightning (linear) layers, with layer placement chosen by an algorithm. 9B, built by continual training from a dense checkpoint, about 75% cheaper than from scratch.
-- **OOpS:** This addresses both KV capacity (75% of layers have a fixed state) and bandwidth (the 25% softmax layers are sparse). It is the closest published template to a "24 GB long-context" design. The paper reports the ratio and the conversion recipe.
+- **Tailord:** This addresses both KV capacity (75% of layers have a fixed state) and bandwidth (the 25% softmax layers are sparse). It is the closest published template to a "24 GB long-context" design. The paper reports the ratio and the conversion recipe.
 
 ### 4. Ring-linear 2.0 (2510.19338, Ant Ling): linear + GQA hybrid MoE [S=A, D=H]
 - Groups of M linear-attention blocks followed by one GQA block: 1:4 in mini (16B / 957M active), 1:7 in flash (104B / 6.1B active), with 128K context. Claims 1/10 the inference cost of a 32B dense model, and uses FP8 fused kernels (linghe) for training.
-- **OOpS:** Ring-mini-linear (16B, A0.96B) is the most relevant: it fits in 24 GB at 8 bits, and its active-byte budget gives very high batch-1 tok/s. It is good evidence that 1:4 to 1:7 hybrids hold quality at production scale.
+- **Tailord:** Ring-mini-linear (16B, A0.96B) is the most relevant: it fits in 24 GB at 8 bits, and its active-byte budget gives very high batch-1 tok/s. It is good evidence that 1:4 to 1:7 hybrids hold quality at production scale.
 
 ### 5. UltraMemV2 (2508.18756, ByteDance Seed): memory layers instead of MoE [S=A, D=H]
 - A product-key memory layer in every block. Values are small PEER-style FFNs. It reaches parity with 8-expert MoE at the same compute and parameters, **with significantly lower memory access**, and +1.6 / +6.2 / +7.9 on long-context memorization, multi-round memorization, and ICL. Scale: 120B total / 2.5B active.
-- **OOpS:** Bytes read per token depend on top-m value rows, not on k whole experts, so it suits batch-1 decode well. The value table can live in host RAM if retrieval is latency-hidden (PCIe 4 x16 is ~25 GB/s, enough for roughly a few MB per token at 100 tok/s). This is a strong candidate for "more parameters than 24 GB allows". The authors' finding that activation density matters more than total sparse parameters limits how far that goes.
+- **Tailord:** Bytes read per token depend on top-m value rows, not on k whole experts, so it suits batch-1 decode well. The value table can live in host RAM if retrieval is latency-hidden (PCIe 4 x16 is ~25 GB/s, enough for roughly a few MB per token at 100 tok/s). This is a strong candidate for "more parameters than 24 GB allows". The authors' finding that activation density matters more than total sparse parameters limits how far that goes.
 
 ### 6. Mixture of Lookup Experts, MoLE (2503.15798) [S=C, D=H]
 - Routed experts take the **embedding output** (not the hidden state), so after training each expert's output is a pure function of token ID and the whole expert bank collapses into a lookup table [V x E x d]. Inference cost is one row gather per token.
 - Scale is small (160M-1B). The paper reports dense-like speed and MoE-like quality.
-- **OOpS:** This is the ultimate offloadable parameter: the LUT can sit in CPU RAM or on NVMe, and per-token transfer is E*d*b bytes, e.g. 32*2048*2 = 128 KB. It is a cheap add-on for capacity. Its expressiveness is limited (context-free), similar to an n-gram embedding. Scale is unproven.
+- **Tailord:** This is the ultimate offloadable parameter: the LUT can sit in CPU RAM or on NVMe, and per-token transfer is E*d*b bytes, e.g. 32*2048*2 = 128 KB. It is a cheap add-on for capacity. Its expressiveness is limited (context-free), similar to an n-gram embedding. Scale is unproven.
 
 ### 7. Ouro looped LM (2510.25741, ByteDance Seed) [S=A, D=H]
 - A weight-tied stack looped R=4 times, with a learned early-exit gate (entropy-regularized). 1.4B and 2.6B trained on 7.7T tokens. 1.4B R4 is about as good as 4B dense, and 2.6B R4 matches or beats 8B on reasoning. Knowledge capacity stays at ~2 bits/param, while knowledge manipulation improves.
-- **OOpS:** At batch 1, looping re-reads the same weights R times. If the weights fit in L2/SMEM-resident tiles that is cheap, but at 1.4B it is still DRAM-bound, so naive looping costs R times the bytes. The win comes from (a) parameter savings (2.6B in 24 GB with headroom) and (b) a megakernel that keeps layer weights resident across loops for one token, which is only possible for small blocks. KV grows R times unless shared (see PLT). vLLM ignores adaptive exit.
+- **Tailord:** At batch 1, looping re-reads the same weights R times. If the weights fit in L2/SMEM-resident tiles that is cheap, but at 1.4B it is still DRAM-bound, so naive looping costs R times the bytes. The win comes from (a) parameter savings (2.6B in 24 GB with headroom) and (b) a megakernel that keeps layer weights resident across loops for one token, which is only possible for small blocks. KV grows R times unless shared (see PLT). vLLM ignores adaptive exit.
 
 ### 8. Parallel Loop Transformer, PLT (2510.24824, ByteDance Seed) [S=A, D=H]
 - Fixes Ouro's latency and KV problems: loop l for token t runs in the same forward as loop l+1 for token t-1 (cross-loop pipelining), and later loops reuse loop-1's KV plus a gated sliding window. The result is looped-model accuracy at near non-looped latency and KV.
-- **OOpS:** This directly converts idle FLOPs into depth at batch 1. Each forward does R x compute over the same weights in one pass, which raises arithmetic intensity without raising weight bytes. It is a strong fit for the 3090 Ti's ~50x compute slack. Follow-up LoopCoder-v2 (2606.18023) finds loop 2 does most of the refinement.
+- **Tailord:** This directly converts idle FLOPs into depth at batch 1. Each forward does R x compute over the same weights in one pass, which raises arithmetic intensity without raising weight bytes. It is a strong fit for the 3090 Ti's ~50x compute slack. Follow-up LoopCoder-v2 (2606.18023) finds loop 2 does most of the refinement.
 
 ### 9. FastMTP (2509.18362, Tencent) [S=A, D=H]
 - One MTP block with shared weights reused recursively for draft depths 1..3, trained by self-distillation on the model's own outputs. Acceptance is 81/56/36% at depths 1/2/3, and speed is 2.03x lossless on Qwen2.5-7B.
-- **OOpS:** This is the cheapest decode multiplier: one extra layer of parameters (~2-3% for a 7B model), exact output. Stacks with any mixer. The baseline it beats is "vanilla MTP reuse" from DeepSeek-V3-style heads.
+- **Tailord:** This is the cheapest decode multiplier: one extra layer of parameters (~2-3% for a 7B model), exact output. Stacks with any mixer. The baseline it beats is "vanilla MTP reuse" from DeepSeek-V3-style heads.
 
 ### 10. LLaDA2.0 (2512.15745) / LLaDA-MoE (2509.24389) [S=A, D=H]
 - LLaDA-MoE: 7B / 1.4B active, ~20T tokens, MoE masked diffusion from scratch. LLaDA2.0: converts AR checkpoints to dLLM with a 3-phase block-level WSD schedule and an auxiliary confidence loss, at 16B and 100B MoE.
-- **OOpS:** Together with SDAR this is the strongest scale evidence for block diffusion (100B). A low-active-parameter MoE combined with parallel decoding is attractive for batch-1, since many tokens per pass come from few active bytes. MoE expert reads, though, are the union over the B tokens in a block, so per-pass bytes grow with block size. Model that union with expected-unique-experts math.
+- **Tailord:** Together with SDAR this is the strongest scale evidence for block diffusion (100B). A low-active-parameter MoE combined with parallel decoding is attractive for batch-1, since many tokens per pass come from few active bytes. MoE expert reads, though, are the union over the B tokens in a block, so per-pass bytes grow with block size. Model that union with expected-unique-experts math.
 
 ### 11. D2F: Discrete Diffusion Forcing (2508.09192, SJTU) [S=A, D=H]
 - Block-causal dLLM trained (distilled from Dream/LLaDA) so that block i+1 can start denoising while block i is still partially masked. This pipelines blocks with an exact KV cache. Claims 2.5x faster than LLaMA3-8B-Instruct on GSM8K and over 50x faster than vanilla dLLMs.
-- **OOpS:** It shows that dLLMs can actually beat AR on wall-clock at batch 1, the regime OOpS cares about. It has the same architectural requirement as SDAR.
+- **Tailord:** It shows that dLLMs can actually beat AR on wall-clock at batch 1, the regime Tailord cares about. It has the same architectural requirement as SDAR.
 
 ### 12. TPA / T6: Tensor Product Attention (2501.06425, Tsinghua IIIS + UCLA) [S=B, D=H]
 - Q, K, V for all heads at a position are sums of R contextual rank-1 outer products a_r(x) ⊗ b_r(x), with a in R^{n_h} and b in R^{d_h}. The cache stores (a, b) factors: (R_K + R_V)(n_h + d_h) per token per layer instead of 2*n_kv*d_h. RoPE is applied to the b factors, so it is RoPE-compatible, unlike MLA's absorb trick.
 - **Scale:** up to ~1.5B on FineWeb-Edu-100B (N). It matches or beats MHA, MQA, GQA, and MLA on perplexity and downstream evals with ~10x smaller KV. NeurIPS'25. Code: tensorgi/T6.
-- **OOpS:** With n_h=32, d_h=128, R_K=R_V=2, the cache is 640 elements per token per layer, vs GQA-8's 2048 or MLA's 576. KV is similar to MLA, but decode can compute q·k in factored form, giving higher arithmetic intensity. It is small-scale only, so treat it as a candidate to ablate.
+- **Tailord:** With n_h=32, d_h=128, R_K=R_V=2, the cache is 640 elements per token per layer, vs GQA-8's 2048 or MLA's 576. KV is similar to MLA, but decode can compute q·k in factored form, giving higher arithmetic intensity. It is small-scale only, so treat it as a candidate to ablate.
 
 ### 13. TransMLA (2502.07864, PKU) and MHA2MLA (2502.14837, Fudan) [S=A, D=H]
 - Both convert a pretrained GQA/MHA model to MLA. TransMLA uses key replication, a k_proj rewrite, and FreqFold for RoPE, and needs ~6B tokens of fine-tuning to recover. It reports up to 10.6x in vLLM. MHA2MLA uses partial-RoPE pruning plus joint SVD; Llama2-7B KV drops 92.19% for a 1% LongBench loss using 0.6-1% of the pretraining data.
-- **OOpS:** This is the path to taking an existing open 7-8B GQA model and cutting decode KV bytes about 4-10x without pretraining. MLA's latent-absorbed decode has high arithmetic intensity (~2*n_h FLOP/B), which suits GEMV-bound GPUs. MLA decode kernels (FlashMLA) target Hopper, so an sm_86 Triton kernel is needed.
+- **Tailord:** This is the path to taking an existing open 7-8B GQA model and cutting decode KV bytes about 4-10x without pretraining. MLA's latent-absorbed decode has high arithmetic intensity (~2*n_h FLOP/B), which suits GEMV-bound GPUs. MLA decode kernels (FlashMLA) target Hopper, so an sm_86 Triton kernel is needed.
 
 ### 14. SSE: Sparse State Expansion (2507.16577, ByteDance + CASIA) [S=B, D=H]
 - The linear-attention state is split into N partitions with shared Q/K/V parameters. A write-read gate picks the top-k partitions per token (and softmax picks rows within them). Capacity grows N-fold while compute grows k-fold. A 2B hybrid (SSE-H) scores AIME24 64.5 and AIME25 50.2, above comparable softmax transformers.
-- **OOpS:** At decode, state bytes read are k/N of the total, which decouples memory capacity from bandwidth. Total state per layer is N times larger but fixed in t. Good fit.
+- **Tailord:** At decode, state bytes read are k/N of the total, which decouples memory capacity from bandwidth. Total state per layer is N times larger but fixed in t. Good fit.
 
 ### 15. Comba (2506.02475, SH AI Lab) [S=B, D=H]
 - Transition matrix S_t = S_{t-1}(α_t − β_t k_t k_tᵀ) + β_t v_t k_tᵀ (scalar-plus-low-rank), plus output correction o_t = S_t(q_t − d·k_t). This is a closed-loop control view of DeltaNet-family models. 340M and 1.3B; beats Gated DeltaNet in ppl and recall with a faster Triton chunk kernel. NeurIPS'25.
-- **OOpS:** Same state size and decode cost as GDN (d_k x d_v per head), so it is a drop-in successor candidate. Small scale only.
+- **Tailord:** Same state size and decode cost as GDN (d_k x d_v per head), so it is a drop-in successor candidate. Small scale only.
 
 ### 16. MoM: Mixture-of-Memories (2502.13685, SH AI Lab) [S=B, D=H]
 - M independent linear-RNN memories with token routing to top-k plus a shared memory, mixed by router weights. Only routed memories are updated, which reduces interference. 1.3B (N). ICLR'26.
-- **OOpS:** Decode reads (k+1) memories, but all M must stay resident. Total state is M times larger, but bytes per token are only (k+1) times. Compare against SSE, which is the more parameter-efficient variant.
+- **Tailord:** Decode reads (k+1) memories, but all M must stay resident. Total state is M times larger, but bytes per token are only (k+1) times. Compare against SSE, which is the more parameter-efficient variant.
 
 ### 17. NHA: Native Hybrid Attention (2510.07019) [S=B, D=H]
 - Long-term context lives in m key/value slots maintained by a linear RNN (GSA-like). Short-term context is a sliding window of W tokens. **One softmax runs over [slots ∪ window]**, so no fusion gate is needed. W interpolates between linear (W=0) and full attention (W=∞). ACL'26. Code: JusenD/NHA.
-- **OOpS:** Decode reads a fixed (m + W)*2*d_h per kv-head, so cost is constant in t. This is a clean single-op hybrid, which is useful for megakernel fusion: one attention kernel instead of two mixers.
+- **Tailord:** Decode reads a fixed (m + W)*2*d_h per kv-head, so cost is constant in t. This is a clean single-op hybrid, which is useful for megakernel fusion: one attention kernel instead of two mixers.
 
 ### 18. mHC: Manifold-Constrained Hyper-Connections (2512.24880, DeepSeek) [S=A, D=M]
 - n-stream residual (HC) with residual mixing projected onto doubly stochastic matrices via Sinkhorn-Knopp, which restores identity-mapping stability. Tested at 3B, 9B, and 27B with ~6.7% overhead (secondary source). Already in the catalog (HyperConnections_mHC), so it is listed for completeness.
-- **OOpS:** At batch 1 the residual stream widens by n (n*d activations per token), which is negligible against weight bytes. It is a quality-per-parameter play. Frac-Connections (2503.14125) and VWN (2511.11238) from ByteDance are the cheaper and wider siblings.
+- **Tailord:** At batch 1 the residual stream widens by n (n*d activations per token), which is negligible against weight bytes. It is a quality-per-parameter play. Frac-Connections (2503.14125) and VWN (2511.11238) from ByteDance are the cheaper and wider siblings.
 
 ### 19. Depth-scaled sandwich norm + TinyInit (Pangu Ultra 2504.07866, Pangu Ultra MoE 2505.04519, Huawei) [S=A, D=M]
 - Pre-norm plus post-norm on every sublayer. The post-norm γ is initialized to c / sqrt(L) (paper constants c_attn = 0.283, c_mlp = 0.432; check the exact form in the paper). TinyInit uses small std scaled by width and depth. This gave spike-free training of a 135B, 94-layer dense model and a 718B MoE.
-- **OOpS:** Zero inference cost beyond one extra RMSNorm per sublayer (d reads, negligible). It is the most scale-proven stabilizer in the CN set for deep, narrow designs. Deep and narrow is attractive at batch 1 because bytes are fixed and depth adds latency only.
+- **Tailord:** Zero inference cost beyond one extra RMSNorm per sublayer (d reads, negligible). It is the most scale-proven stabilizer in the CN set for deep, narrow designs. Deep and narrow is attractive at batch 1 because bytes are fixed and depth adds latency only.
 
 ### 20. MUDDFormer (2502.12170, BUPT + ColorfulClouds) [S=B, D=M]
 - Each layer's Q, K, V, and residual inputs are separate dynamic, per-position weighted sums of **all previous layer outputs**. The weights come from a small MLP on the current hidden state ("depth-wise multi-head attention"). MUDDPythia-2.8B matches Pythia-6.9B in ppl and downstream tasks with +0.23% params and +0.4% compute. ICML'25.
-- **OOpS:** At batch 1 the extra state is the L hidden vectors of the current token (L*d*2 bytes ≈ 0.5 MB for L=32, d=4096), which is negligible. A ~2x parameter-efficiency claim maps directly into "fit a smarter model in 24 GB". Scale above 2.8B is not shown.
+- **Tailord:** At batch 1 the extra state is the L hidden vectors of the current token (L*d*2 bytes ≈ 0.5 MB for L=32, d=4096), which is negligible. A ~2x parameter-efficiency claim maps directly into "fit a smarter model in 24 GB". Scale above 2.8B is not shown.
 
 ### Honourable mentions (just below the top 20)
 - **SeerAttention-R** (2506.08889): best evidence for *decode-time* trainable sparse KV on reasoning models. A cheap distilled gate (0.4B tokens), AIME near-lossless at a 4K budget.
@@ -241,9 +241,9 @@ The 3090 Ti target means batch-1 decode is about `bytes_read_per_token / 1.0 TB/
 - **MoGE / Pangu Pro MoE** (2505.21411): the grouped top-k router guarantees per-device balance. On a single GPU it matters for CPU/GPU expert-split offload (one group per tier).
 - **GTA** (2506.17286): shared attention maps + latent V gives -70% KV and -62.5% attention FLOPs vs GQA. Small scale.
 - **HybridNorm, LayerNorm Scaling, SeeDNorm:** all add zero decode cost. LNS is free and validated to 7B.
-- **MoE++ / AdaMoE / ReMoE:** variable compute per token. On a bandwidth-bound GPU, zero/copy experts save weight reads proportionally, which makes them a natural fit with OOpS's LMHead/expert byte accounting.
+- **MoE++ / AdaMoE / ReMoE:** variable compute per token. On a bandwidth-bound GPU, zero/copy experts save weight reads proportionally, which makes them a natural fit with Tailord's LMHead/expert byte accounting.
 
-## 3. Summary judgements for OOpS
+## 3. Summary judgements for Tailord
 
 1. **Tokens per weight pass is the best lever for batch-1 on a 3090 Ti.** The CN literature now has scale-proven routes: block diffusion (SDAR to 30B, LLaDA2.0 to 100B, D2F at 7B), shared-head MTP (FastMTP, 2x), and loop-parallel depth (PLT, Ouro at 7.7T tokens).
 2. **For KV/state bytes,** hybrids are scale-proven (Ring-linear 104B at 1:7, MiniCPM-SALA 9B at 1:3, MiniMax/Kimi in the catalog). Sparse softmax layers without new parameters (InfLLM-V2) are proven at 8B. New recurrences (Comba, MoM, SSE, NHA) are only proven at 1-2B.

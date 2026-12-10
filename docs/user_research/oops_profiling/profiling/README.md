@@ -1,4 +1,4 @@
-# OOpS 3090 Ti profiling → simulator calibration → megakernel optimization
+# Tailord 3090 Ti profiling → simulator calibration → megakernel optimization
 
 Goal: measure the 3090 Ti once and thoroughly, fit `hw.GPU` + `sim3` to it, then design and tune megakernels by
 **querying the simulator** (seconds) instead of running on the card (minutes to hours). Go back to the GPU only for
@@ -47,7 +47,7 @@ microbenchmarks ──► fit_hw ──► hw_measured.json ──► sim3 (per-
 3. Gates (`calib.py`):
    - L1: primitive fit residual < 5 %.
    - L2: synthetic megakernel chains, sim within 8 %.
-   - L3: real OOpS graphs, sim within 10 % and Spearman > 0.9.
+   - L3: real Tailord graphs, sim within 10 % and Spearman > 0.9.
    - Search results are trusted only after L3 passes.
 4. `mk_opt.py sens` ranks which constants matter. Today, unmeasured: `eta_stream` −0.85, tensor-core rate −0.15, everything else < 0.03.
 5. `mk_opt.py search` / `propose` → run the proposed `mk_proto` commands → `fit_hw` → `calib --refresh` → repeat until the predicted winner stops changing.

@@ -1,6 +1,6 @@
 # 05 — Single-GPU Inference on RTX 3090 / 3090 Ti: State of the Art and Implications for Architecture Co-Design
 
-*OOpS research note, compiled 2026-10-28. Target hardware: RTX 3090 Ti (24 GB GDDR6X, ~1008 GB/s, sm_86, FP16/BF16/INT8/INT4 tensor cores, no FP8/FP4). Later phase: 125 GB host RAM, PCIe 4.0 x16, 24 CPU cores.*
+*Tailord research note, compiled 2026-10-28. Target hardware: RTX 3090 Ti (24 GB GDDR6X, ~1008 GB/s, sm_86, FP16/BF16/INT8/INT4 tensor cores, no FP8/FP4). Later phase: 125 GB host RAM, PCIe 4.0 x16, 24 CPU cores.*
 
 Confidence tags used below: **[P]** primary source (paper, official repo, or maintainer-run benchmark); **[C]** community measurement (llama-bench tables, review sites, forum posts); **[E]** my own derivation or estimate. Treat **[C]** numbers as ±15%, because they depend on build, driver, power limit, and context length.
 

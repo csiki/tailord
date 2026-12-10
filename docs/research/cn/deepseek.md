@@ -1,6 +1,6 @@
 # DeepSeek: a primary-source review of architectures, 2024 to Oct 2026
 
-*OOpS research note, cn/deepseek. Compiled 2026-10-28. Companion file: `deepseek_ops.yaml`.*
+*Tailord research note, cn/deepseek. Compiled 2026-10-28. Companion file: `deepseek_ops.yaml`.*
 
 **Tag legend**
 - **[primary]**: I read the claim in the paper PDF, the HF `config.json`, the HF inference code, or the GitHub README cited next to it.
@@ -11,7 +11,7 @@
 
 ---
 
-## 0. Executive summary for OOpS (3090 Ti, 24 GB, sm_86, about 1 TB/s, batch-1 decode)
+## 0. Executive summary for Tailord (3090 Ti, 24 GB, sm_86, about 1 TB/s, batch-1 decode)
 
 1. **The newest DeepSeek generations are not in the current notes.**
    - **DeepSeek-V4.1-Flash**: arXiv:2609.19969, 17 Sep 2026; minor update -1017 released 17 Oct 2026. Sizes are 552B backbone, 196B Engram, 8B active at prefill and 16B at decode, 45T tokens. [primary]
@@ -56,7 +56,7 @@
    - **Head count:**
      - V4's single-KV-head MQA with c=512 and 64 query heads has a decode arithmetic intensity of about 4·64·512 FLOP per 584 B, i.e. about 224 FLOP/B.
      - That is above the 3090 Ti ridge (about 160 FLOP/B fp16-acc, about 80 FLOP/B fp32-acc). At batch 1 it would be **compute-bound**.
-     - Small OOpS models should use n_h of about 8–16 with c=512, or MLA-absorbed with few heads.
+     - Small Tailord models should use n_h of about 8–16 with c=512, or MLA-absorbed with few heads.
    - **Use host memory:** **Engram** and **hash-routed MoE** have token-ID-deterministic addressing. Their parameters can live in host DRAM and be prefetched over PCIe.
      - V4.1-scale Engram reads 2 modules × 3 orders × 2048 dims × 1 B, about 12 KB/token. That is about 0.5 µs at PCIe4 rates.
      - These are the cheapest "free capacity" operators for a 24 GB card.
@@ -173,7 +173,7 @@
 ### 2.5 DeepSeek-R1 (arXiv:2501.12948) [primary]
 - **Architecture:** identical to V3 (`config.json` identical apart from the name).
 - **Contribution:** GRPO RL, plus distillation of 800K samples into Qwen2.5 and Llama 1.5B–70B (2–3 epochs, LR 1e-4 to 2e-5).
-- **Relevance to OOpS:** the long-decode regime, and distillation as the small-model recipe.
+- **Relevance to Tailord:** the long-decode regime, and distillation as the small-model recipe.
 
 ### 2.6 NSA, Native Sparse Attention (arXiv:2502.11089) [primary]
 - **Three branches with per-head sigmoid gates, each with independent K/V:**
@@ -412,7 +412,7 @@
   - Up to 1550 TFLOPS on H800.
 - **DeepEP / 3FS / DualPipe / EPLB / LPLB:** multi-node expert-parallel infrastructure, irrelevant for a single GPU. Their lesson is that FP8 dispatch and BF16 combine are acceptable.
 - **DeepSelect:** top-k kernels for DSA. **TileKernels:** TileLang kernels.
-- **Implication [estimate]:** OOpS must implement on sm_86, in Triton or CUDA:
+- **Implication [estimate]:** Tailord must implement on sm_86, in Triton or CUDA:
   - the sparse gather-attention;
   - the indexer (FP16/INT8 instead of FP8/FP4 MMA; KV can be *stored* FP8/FP4 and dequantised in registers);
   - Sinkhorn mHC fused residual;
@@ -510,7 +510,7 @@
 
 ---
 
-## 7. Trainability tricks used by DeepSeek (checklist for OOpS training)
+## 7. Trainability tricks used by DeepSeek (checklist for Tailord training)
 
 1. **QK normalisation:** RMSNorm on q per head and on the KV entry (V4). Muon then needs no QK-Clip. [primary]
 2. **SwiGLU clamp:** up-projection to [−10, 10], gate ≤ 10 (V4, V4.1). Removes outliers that trigger MoE loss spikes. [primary]

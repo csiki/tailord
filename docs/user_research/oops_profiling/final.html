@@ -1,4 +1,4 @@
-<title>OOpS 3090 Ti Designs</title>
+<title>Tailord 3090 Ti Designs</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
@@ -50,8 +50,8 @@ ol,ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font
 
 <div class="wrap">
   <header style="display:flex;flex-direction:column;gap:10px">
-    <div class="eyebrow">OOpS family · RTX 3090 Ti · simulated</div>
-    <h1>OOpS 3090 Ti designs</h1>
+    <div class="eyebrow">Tailord family · RTX 3090 Ti · simulated</div>
+    <h1>Tailord 3090 Ti designs</h1>
     <p class="lede">Hardware-tailored models for one RTX 3090 Ti (24 GB) plus 128 GB host RAM, decoding at 128k context on a persistent megakernel. All derive from the Qwen3.5/3.6-35B-A3B layer family.</p>
   </header>
 
@@ -70,7 +70,7 @@ ol,ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font
       </thead>
       <tbody>
         <tr>
-          <td class="name">OOpS-3090Ti-Lite<small>build first: validates the pipeline</small></td>
+          <td class="name">Tailord-3090Ti-Lite<small>build first: validates the pipeline</small></td>
           <td class="feat">Parent layout kept: MoE 256/top-8, int 3-bit, DeltaNet 4:1 (dk 128, bf16 state), 7 global attention (8q/1kv), pre-gated, MTP-3</td>
           <td class="n">11.1B</td><td class="n">11.1B</td>
           <td class="n">1,153</td><td class="n">1,622</td><td class="n">1,054</td>
@@ -79,7 +79,7 @@ ol,ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font
           <td><span class="pill good">solid</span></td>
         </tr>
         <tr class="rec">
-          <td class="name">OOpS-3090Ti<small>main model · 1 agent</small></td>
+          <td class="name">Tailord-3090Ti<small>main model · 1 agent</small></td>
           <td class="feat">MoE 512/top-8, LUT 3-bit, DeltaNet 4:1 (dk 128, bf16 state), Engram 25B, pre-gated, MTP-3</td>
           <td class="n">23.5B</td><td class="n">23.5B</td>
           <td class="n best">1,190</td><td class="n best">1,643</td><td class="n">1,005</td>
@@ -88,7 +88,7 @@ ol,ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font
           <td><span class="pill acc">paper-anchored</span></td>
         </tr>
         <tr>
-          <td class="name">OOpS-3090Ti-XL<small>more knowledge, slower</small></td>
+          <td class="name">Tailord-3090Ti-XL<small>more knowledge, slower</small></td>
           <td class="feat">MoE 512/top-10, LUT 3-bit, DeltaNet 3:1 (dk 256, bf16 state), Engram 50B, MTP-3</td>
           <td class="n">28.1B</td><td class="n">28.1B</td>
           <td class="n">1,101</td><td class="n">1,431</td><td class="n">964</td>
@@ -97,7 +97,7 @@ ol,ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font
           <td><span class="pill warn">Engram past tested size</span></td>
         </tr>
         <tr class="rec">
-          <td class="name">OOpS-3090Ti-Pool<small>main model · 8-agent pool</small></td>
+          <td class="name">Tailord-3090Ti-Pool<small>main model · 8-agent pool</small></td>
           <td class="feat">Width 2560, MoE 256/top-4, LUT 3-bit, DeltaNet 5:1 (dk 192), Engram 50B, adaptive MTP</td>
           <td class="n">26.4B</td><td class="n">26.4B</td>
           <td class="n">828</td><td class="n">1,529</td><td class="n best">1,196</td>
@@ -106,7 +106,7 @@ ol,ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font
           <td><span class="pill acc">paper-anchored</span></td>
         </tr>
         <tr>
-          <td class="name">OOpS-3090Ti-Deep<small>experimental</small></td>
+          <td class="name">Tailord-3090Ti-Deep<small>experimental</small></td>
           <td class="feat">MoE 512/top-16, LUT 3-bit, DeltaNet 2:1 (dk 256), 2× loops on half the model, 30M core × 8, Engram 50B</td>
           <td class="n best">32.3B</td><td class="n best">72.1B</td>
           <td class="n">437</td><td class="n">551</td><td class="n">459</td>
@@ -126,14 +126,14 @@ ol,ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font
       </tbody>
     </table>
   </section>
-  <p class="note">Qwen3-30B-A3B for scale: llama.cpp measures 153 tok/s at 4k and 58 at 64k on an RTX 3090; its KV cache does not fit 128k in 24 GB. H100 training cost: ~$1k (Lite), ~$4k (OOpS-3090Ti), ~$6k (XL), ~$8k (Pool), ~$20k (Deep). All models also get parallel blocks, negative-eigenvalue DeltaNet and n-gram drafting at no cost.</p>
+  <p class="note">Qwen3-30B-A3B for scale: llama.cpp measures 153 tok/s at 4k and 58 at 64k on an RTX 3090; its KV cache does not fit 128k in 24 GB. H100 training cost: ~$1k (Lite), ~$4k (Tailord-3090Ti), ~$6k (XL), ~$8k (Pool), ~$20k (Deep). All models also get parallel blocks, negative-eigenvalue DeltaNet and n-gram drafting at no cost.</p>
 
   <div class="grid">
     <section class="box">
       <h2>Build order</h2>
       <ol>
-        <li><b>OOpS-3090Ti-Lite.</b> Cheapest end-to-end test of heal, 3-bit QAT and the megakernel, and the first real 3090 Ti speed check against the simulator.</li>
-        <li><b>OOpS-3090Ti.</b> Adds the paper-backed gains (bigger DeltaNet state, LUT weights, Engram within its tested size): twice Lite's knowledge at the same speed.</li>
+        <li><b>Tailord-3090Ti-Lite.</b> Cheapest end-to-end test of heal, 3-bit QAT and the megakernel, and the first real 3090 Ti speed check against the simulator.</li>
+        <li><b>Tailord-3090Ti.</b> Adds the paper-backed gains (bigger DeltaNet state, LUT weights, Engram within its tested size): twice Lite's knowledge at the same speed.</li>
         <li><b>XL or Pool</b>, by how you run it. XL for one agent with more knowledge; Pool if eight agents share the card.</li>
         <li><b>Deep</b> only after a proxy run shows loop and core gains.</li>
       </ol>

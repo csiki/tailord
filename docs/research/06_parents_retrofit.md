@@ -1,4 +1,4 @@
-# 06 — Parent Models, Retrofit/Distillation Methods, KD Data and Local Evals for `OOpS_3090ti_txt`
+# 06 — Parent Models, Retrofit/Distillation Methods, KD Data and Local Evals for `Tailord_3090ti_txt`
 
 *Research note, 2026-10-28. Companion to `02_llm_architectures.md` (operator vocabulary), `05_single_gpu_inference.md` (runtimes) and `plan/PLAN.md` §P4.5/P6 (track A = retrofit from a parent). Local hardware: one **RTX 3090 Ti** (24 GB, 1008 GB/s, ~80 TFLOPS bf16 with FP32 accumulate) and one **RTX A6000** (48 GB, 768 GB/s, ~155 TFLOPS bf16 dense at full rate, 300 W cap). Both are shared, so every cost below is in **exclusive GPU-hours** and wall-clock time must be scaled by the share we actually get.*
 
@@ -88,7 +88,7 @@ Sources (configs/cards): [Qwen3.5-4B config](https://huggingface.co/Qwen/Qwen3.5
 | Jet-Nemotron-2B / 4B (base-style eval) | 39.0 / 44.2 | — | code avg 59.5 / 63.5 | — | — | LongBench avg 41.1 / 43.9 | [primary paper] |
 | SmolLM3-3B, Phi-4-mini, MiMo-7B, MiniCPM4-8B, Falcon-H1-3B/7B, OLMo-3-7B, ERNIE-4.5, Ling-mini-2.0, Hunyuan-4B/7B, GLM-4-9B, Llama-3.x | all clearly below Qwen3.5 at matched size on MMLU-Pro/GPQA/LCB in 2026 cards and aggregators; not re-tabulated here | | | | | | [secondary] |
 
-RULER is rarely reported for 2026 cards. Most use AA-LCR, LongBench-v2 or MRCR-v2. **OOpS must run RULER itself** (§4).
+RULER is rarely reported for 2026 cards. Most use AA-LCR, LongBench-v2 or MRCR-v2. **Tailord must run RULER itself** (§4).
 
 ### 1.3 RTX 3090 / 3090 Ti decode speed
 
@@ -112,7 +112,7 @@ Other data points:
 
 Hybrid/SWA models (Qwen3.5, Gemma 4) lose only ~10–30% from 4K to 128K. Full-attention models (Qwen3-8B, Qwen3-30B-A3B) lose 60–75%.
 
-**Bandwidth ceiling estimate** for the rest [estimate]: tok/s ≤ 750 GB/s ÷ (active bytes per token at ~4.5 bpw). Measured Qwen3-8B (115) vs ceiling (~160) implies llama.cpp reaches **~70% of ceiling** for dense 4–9B models and **~30–40% for fine-grained MoE** (256 × 512-wide experts give poor GEMV efficiency). That MoE gap is a direct opportunity for OOpS kernels.
+**Bandwidth ceiling estimate** for the rest [estimate]: tok/s ≤ 750 GB/s ÷ (active bytes per token at ~4.5 bpw). Measured Qwen3-8B (115) vs ceiling (~160) implies llama.cpp reaches **~70% of ceiling** for dense 4–9B models and **~30–40% for fine-grained MoE** (256 × 512-wide experts give poor GEMV efficiency). That MoE gap is a direct opportunity for Tailord kernels.
 
 | Model | active B/token @4.5 bpw | ceiling tok/s | ×0.7 practical (dense) |
 |---|---|---|---|
@@ -155,9 +155,9 @@ H100-hour → local conversion [estimate]: H100 SXM ≈ 989 TFLOPS dense bf16 at
 | Hymba | Parallel attn + SSM heads, meta tokens | trained from scratch (1.5T) | — | — | — | — | no; not a retrofit | [secondary, arXiv 2411.13676] |
 | Expert pruning (REAP etc.) | Router-weighted expert-activation pruning, one-shot (+ optional healing) | Qwen3-30B-A3B, GLM-4.5-Air, Qwen3-Coder-480B | calibration only (~10–100M) | GPU-hours | near-lossless at 25%; degrades at 50% esp. on coding | memory ÷ 1.3–2; decode bytes ~unchanged | **yes** | [secondary, arXiv 2510.13999] |
 
-**Methods with published ≤ 2-GPU results:** LoLCATs (LoRA stage on one 40 GB GPU), Liger, RAD, X-EcoMLA at 1B (70 MI300-h ≈ 1 GPU × 3 days), and RADLADS at 7B (cost implies a few GPU-days) [estimate]. None of these publish a 3090/A6000 run. **Puzzle's own 4090 variant** (8B parent) is the closest published analogue to OOpS track A. It shows **~1.7× throughput at ~97% retention** from block reshaping alone, with no change of mixer type.
+**Methods with published ≤ 2-GPU results:** LoLCATs (LoRA stage on one 40 GB GPU), Liger, RAD, X-EcoMLA at 1B (70 MI300-h ≈ 1 GPU × 3 days), and RADLADS at 7B (cost implies a few GPU-days) [estimate]. None of these publish a 3090/A6000 run. **Puzzle's own 4090 variant** (8B parent) is the closest published analogue to Tailord track A. It shows **~1.7× throughput at ~97% retention** from block reshaping alone, with no change of mixer type.
 
-**Lessons for OOpS:**
+**Lessons for Tailord:**
 1. Weight-reusing initialization is mandatory: attention → linear via Q/K/V/O reuse, SVD → MLA, pruned widths by importance.
 2. Hidden-state alignment before KD saves most of the token budget.
 3. Puzzle ablation: **LM loss hurts; cosine hidden + KL logits is best.**
@@ -198,7 +198,7 @@ H100-hour → local conversion [estimate]: H100 SXM ≈ 989 TFLOPS dense bf16 at
 
 Runtimes [estimate] assume a 4B model served by vLLM or SGLang in bf16 on the 3090 Ti or A6000 at ~1.5–3k generated tok/s (batch 32–64), with thinking budgets capped at 8K. GDN/Mamba models need FLA/causal-conv Triton kernels, which run on sm_86. Check vLLM version support for `qwen3_5` and `nemotron_h` before relying on it.
 
-| Harness | Tasks for OOpS | Local cost (4B) | Notes |
+| Harness | Tasks for Tailord | Local cost (4B) | Notes |
 |---|---|---|---|
 | **lm-evaluation-harness** (EleutherAI) | MMLU, MMLU-Pro, ARC, HellaSwag, PIQA, Winogrande, GSM8K, IFEval, LongBench, RULER task group, NIAH | Log-likelihood suite (CSR + MMLU) ≈ 15–30 min. MMLU-Pro 5-shot CoT (12k q) ≈ 1–2 h. IFEval (541) ≈ 5 min | `--model vllm` backend; the standard for base-model retention tracking |
 | **lighteval** (HF) | Same plus GPQA, AIME, MATH-500, LCB (code gen) with SmolLM3-style configs | GPQA-D (198 q, thinking) ≈ 15–30 min; AIME ≈ 30 min | Good for post-trained/thinking evals; vLLM backend |
@@ -214,7 +214,7 @@ Runtimes [estimate] assume a 4B model served by vLLM or SGLang in bf16 on the 30
 
 ---
 
-## 5. Ranked shortlist for `OOpS_3090ti_txt` and costed local retrofit recipes
+## 5. Ranked shortlist for `Tailord_3090ti_txt` and costed local retrofit recipes
 
 **Cost model [estimate].**
 - Training FLOPs per token ≈ 6·N_trainable-path + 2·N_teacher (online teacher). Frozen layers still cost ~4·N for backward-through-activations, so 6·N_student is used throughout.
@@ -239,10 +239,10 @@ Runtimes [estimate] assume a 4B model served by vLLM or SGLang in bf16 on the 30
 
 | Step | What | Tokens | A6000-h | 3090 Ti-h | Notes |
 |---|---|---|---|---|---|
-| 0 | Baselines: Qwen3.5-4B/2B/9B at bf16/INT8/INT4 on the 3090 Ti (llama.cpp, vLLM, OOpS megakernel); inner + finalist evals | — | 4 | 30 | Defines the Pareto front to beat |
+| 0 | Baselines: Qwen3.5-4B/2B/9B at bf16/INT8/INT4 on the 3090 Ti (llama.cpp, vLLM, Tailord megakernel); inner + finalist evals | — | 4 | 30 | Defines the Pareto front to beat |
 | 1 | Vocab trim / LM-head factorization (keep tokens covering ≥ 99.99% of the KD mix; ~100–150K) + short heal | 0.1B | 10 | — | ~5–8% decode-byte saving at 4B, ~15–20% at 2B [estimate] |
 | 2 | BLD library: for each of 32 layers, ~5 variants (FFN 100/75/50/25%, GDN heads 32→16, attn → SWA/GDN/no-op), trained in parallel off one teacher forward per layer group | 0.25B per variant | ~150 | (teacher fwd) 20 | Puzzle used 1B; 0.25–0.5B showed diminishing-return curves [primary] |
-| 3 | MIP / OOpS search on 3090 Ti *measured* block latencies (persistent-kernel costs, INT4/INT8 per block) | — | CPU | 20 (block microbench) | Targets: 1.5× decode at ≥ 97% retention, or matched speed at higher quality |
+| 3 | MIP / Tailord search on 3090 Ti *measured* block latencies (persistent-kernel costs, INT4/INT8 per block) | — | CPU | 20 (block microbench) | Targets: 1.5× decode at ≥ 97% retention, or matched speed at higher quality |
 | 4 | GKD, cosine + KL, teacher = Qwen3.5-4B (self) for the first 0.5B, then Qwen3.5-9B logits (offline top-64, generated on the 3090 Ti at INT8) | 1.5–2B (incl. 30–50% chat/reasoning + 0.3B at 32K) | 120–170 | 100–150 (logit gen) | Puzzle: 97.8% at 0.72B, 98.5% at 2.9B |
 | 5 | QAD to INT4 g128 (W4A16) with bf16 teacher; MTP head re-fit | 0.3B | 30 | — | |
 | 6 | Finalist evals + 3090 Ti measurements | — | 4 | 30 | Gate G5 |
@@ -267,7 +267,7 @@ Runtimes [estimate] assume a 4B model served by vLLM or SGLang in bf16 on the 30
 
 | Step | What | Tokens | A6000-h | 3090 Ti-h | Notes |
 |---|---|---|---|---|---|
-| 0 | Baselines (llama.cpp MXFP4/Q4_K, vLLM AWQ, OOpS MoE GEMV); evals | — | 4 | 40 | |
+| 0 | Baselines (llama.cpp MXFP4/Q4_K, vLLM AWQ, Tailord MoE GEMV); evals | — | 4 | 40 | |
 | 1 | Expert-usage + REAP-style saliency on a mixed calibration set; load 4-bit NF4 on the A6000 (~20 GB) | 0.05–0.1B fwd | 15 | — | |
 | 2 | Prune 256 → 160–192 experts/layer (−25–37%), optionally merge low-saliency experts; optionally reduce top-k 8 → 6 with router re-calibration | — | 2 | — | Fits ~13–15 GB at 4 bits → room for INT8 attention/GDN/shared expert and 128K KV |
 | 3 | Healing self-KD: frozen 4-bit experts, train routers + norms + LoRA (r 64) on attention/GDN/shared expert; teacher = unpruned Qwen3.6 (offline top-64 logits on the 3090 Ti at 4-bit) | 0.3–0.5B | 50–80 | 60–100 | ~18 GFLOP/token through 3B active [estimate] |
@@ -275,7 +275,7 @@ Runtimes [estimate] assume a 4B model served by vLLM or SGLang in bf16 on the 30
 | 5 | Evals + measurements | — | 4 | 40 | |
 | **Total** | | **~0.5–0.8B** | **~95–125 (4–5 days)** | **~140–180** | **≈ 1–1.5 weeks; ≈ 18 H100-h equivalent** |
 
-*Expected* [estimate]: 97–99% retention at −25% experts (REAP-class results [secondary]); decode speed set mostly by OOpS MoE kernels (target 2–3× over llama.cpp's 111 tok/s, given that it runs at 25% of ceiling).
+*Expected* [estimate]: 97–99% retention at −25% experts (REAP-class results [secondary]); decode speed set mostly by Tailord MoE kernels (target 2–3× over llama.cpp's 111 tok/s, given that it runs at 25% of ceiling).
 
 *Caveats:*
 - Qwen3.6 has no public base checkpoint (HF 401), so prune Qwen3.5-35B-A3B-Base for structure and use the 3.6 instruct model only as the logit teacher. Both share the tokenizer and architecture [primary config].
@@ -286,7 +286,7 @@ Runtimes [estimate] assume a 4B model served by vLLM or SGLang in bf16 on the 30
 
 *Why:*
 - Full-attention dense parent (Apache-2.0, base released) with **published conversion comparators on the same lineage**: HALO/HypeNet (Qwen3-1.7B/4B/8B, 2.3B tokens [primary]) and Jet-Nemotron (Qwen2.5-1.5B/3B [primary], 6.5× on a 3090 at 64K).
-- This is where an OOpS-chosen mixer layout (GDN / JetBlock / SWA / full placement per the 3090 Ti cost model) can be shown to beat a known recipe at a known cost.
+- This is where an Tailord-chosen mixer layout (GDN / JetBlock / SWA / full placement per the 3090 Ti cost model) can be shown to beat a known recipe at a known cost.
 - Weakness: absolute quality is below Qwen3.5 at the same size. Qwen3.5-2B-Base can replace Qwen3-1.7B as a second instance (convert its 6 attention layers and re-tune GDN dims).
 
 | Step | What | Tokens | A6000-h (1.7B / 4B) | 3090 Ti-h | Notes |
@@ -304,7 +304,7 @@ Runtimes [estimate] assume a 4B model served by vLLM or SGLang in bf16 on the 30
 ### Alternates (not ranked)
 
 - **Nemotron-3-Nano-4B.** Mamba-2 hybrid with only 4 attention layers, RULER-128K 91.1, permissive NVIDIA license [primary]. A good second hybrid parent with fully released Nemotron data. Drawback: weaker GPQA/LCB than Qwen3.5-4B.
-- **Gemma-4-E4B.** Apache, 35 SWA(512) + 7 global, 18 KV-shared layers, PLE (embeddings can live in host RAM: relevant to `OOpS_3090ti_txt_ram`) [primary]. Its 262K vocab has the same LM-head problem.
+- **Gemma-4-E4B.** Apache, 35 SWA(512) + 7 global, 18 KV-shared layers, PLE (embeddings can live in host RAM: relevant to `Tailord_3090ti_txt_ram`) [primary]. Its 262K vocab has the same LM-head problem.
 - **LFM2.5-8B-A1B.** 1.5B active, conv hybrid, IFEval 91.8 [primary], but the custom `lfm1.0` license.
 - **gpt-oss-20b.** Strong, 148 tok/s on a 3090, but no base checkpoint and MXFP4-only weights.
 - **SmolLM3 / OLMo-3.** Fully open data, so the right **from-scratch proxy** references for P4 calibration, not parents.

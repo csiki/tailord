@@ -1,8 +1,8 @@
-# OOpS — Hardware-Specific LLMs: Master Plan v2
+# Tailord — Hardware-Specific LLMs: Master Plan v2
 
 *2026-10-28. Supersedes v1.1 (`plan/archive_PLAN_v1.1.md`). Basis: `docs/research/01–06`, the primary-source sweep `docs/research/cn/*` (~200 sources: DeepSeek, Qwen/Ant/ByteDance, Kimi/MiniMax/StepFun, GLM/Hunyuan/ERNIE/MiMo/LongCat/MiniCPM, 108-paper arXiv sweep, low-bit + trainability rulebook), and the first measurements on our 3090 Ti (`hw/3090ti/`).*
 
-`OOpS_<gpu>_<modality>[_<variant>]`: `OOpS_3090ti_txt` = text LLM whose architecture, precision and kernels are co-optimized for one RTX 3090 Ti.
+`Tailord_<gpu>_<modality>[_<variant>]`: `Tailord_3090ti_txt` = text LLM whose architecture, precision and kernels are co-optimized for one RTX 3090 Ti.
 
 ---
 
@@ -74,7 +74,7 @@ All per-lab YAMLs get merged into `ir/catalog.yaml` (≈ 120 operators after ded
 
 ## 3. Two tracks
 
-### Track A — the product: `OOpS_3090ti_txt` (buildable on our hardware)
+### Track A — the product: `Tailord_3090ti_txt` (buildable on our hardware)
 
 **Parent shortlist.** Every parent is measured on the 3090 Ti before choosing:
 

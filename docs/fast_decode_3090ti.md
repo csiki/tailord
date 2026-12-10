@@ -1,4 +1,4 @@
-# OOpS fast decode path — Qwen3.5-4B-Base on the RTX 3090 Ti (2026-10-29)
+# Tailord fast decode path — Qwen3.5-4B-Base on the RTX 3090 Ti (2026-10-29)
 
 Code: `oops/model/fast.py` (FastModel), `oops/kernels/step.py` (T-token attention / GDN step with double-buffered
 state, MTP prep, argmax + device bookkeeping), `oops/model/eval_backend.py` (Model protocol), `scripts/bench_fast.py`,

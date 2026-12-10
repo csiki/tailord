@@ -1,4 +1,4 @@
-# OOpS
+# Tailord
 
 Plan: `plan/PLAN.md`. Research notes: `docs/research/`.
 
@@ -8,7 +8,7 @@ Use the project venv. The 3090 Ti is nvidia-smi index 1, so always set
 `CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=1` (the scripts set this by default).
 
 ```bash
-.venv/bin/pip install -e .              # package `oops` (bench harness + microbench)
+.venv/bin/pip install -e .              # package `oops` (Tailord's Python package: bench harness + microbench)
 .venv/bin/python -m pytest -q           # harness/guard tests (seconds; spawns a short child GPU process)
 ```
 
@@ -69,7 +69,7 @@ single-kernel split-K with a self-resetting last-CTA fix-up. References: `oops/r
 `oops/eval/` + `scripts/run_inner_eval.py`: decides in ≤ 20 min on the 3090 Ti whether a transformed
 model keeps ≥ 97% of its parent's quality per category. Backends implement the `Model` protocol in
 `oops/eval/model.py` (`loglikelihood`, `loglikelihood_rolling`, `generate`, `fingerprint`); `HFModel`
-is the transformers implementation, and the OOpS runner can plug in the same way. `OOpSLM`
+is the transformers implementation, and the Tailord runner can plug in the same way. `OOpSLM`
 (`oops/eval/lm_eval_adapter.py`) exposes any backend to lm-evaluation-harness for finalist evals.
 
 ```bash

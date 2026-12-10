@@ -1,6 +1,6 @@
 # Chinese LLM architectures II: Zhipu GLM, Tencent Hunyuan, Baidu ERNIE, Xiaomi MiMo, Meituan LongCat, OpenBMB MiniCPM, InternLM, Baichuan, Yi/01.AI, iFlytek
 
-Compiled 2026-10-28 for OOpS (target: RTX 3090 Ti, 24 GB, sm_86, ~1008 GB/s, no FP8). Companion operator file: `glm_hunyuan_others_ops.yaml`.
+Compiled 2026-10-28 for Tailord (target: RTX 3090 Ti, 24 GB, sm_86, ~1008 GB/s, no FP8). Companion operator file: `glm_hunyuan_others_ops.yaml`.
 
 **Method.** I downloaded the arXiv PDFs and converted them to text with `pdftotext`, then read the architecture and ablation sections directly. I pulled `config.json` from Hugging Face for every open checkpoint discussed (44 configs, fetched 2026-10-28) and also read the tech-report PDFs on GitHub and Baidu.
 
@@ -155,7 +155,7 @@ Unless noted, KV/state sizes are bf16 per token, summed over all layers.
   - HotpotQA-128k: 66.3 → 63.0
 - Claimed "roughly 1.5–2×" attention compute reduction on long sequences.
 
-**Efficient-attention ablation on GLM-9B [primary, Tables 4–5].** This is directly useful to OOpS:
+**Efficient-attention ablation on GLM-9B [primary, Tables 4–5].** This is directly useful to Tailord:
 - Baseline: 40-layer GQA with 128K context.
 - **Training-free** 1:1 SWA (window 4096), RULER 4K→128K:
   - full: 95.19 / 93.67 / 92.01 / 91.09 / 85.35 / 75.28

@@ -1,9 +1,9 @@
-# OOpS — Hardware-Specific LLMs: Master Plan
+# Tailord — Hardware-Specific LLMs: Master Plan
 
 *Version 1.1 — 2026-10-28. First target: RTX 3090 Ti. Research basis: `docs/research/01–05`. v1.1 addresses `plan/REVIEW.md` (3 critical, 9 major, 8 minor; see change log at the end).*
 
 > Premise: training is getting cheap while inference stays expensive, so every piece of hardware should get its own model.
-> `OOpS_<gpu>_<modality>[_<variant>]`, e.g. `OOpS_3090ti_txt` = the text LLM whose architecture *and kernels* were jointly optimized for one RTX 3090 Ti; `OOpS_3090ti_txt_ram` = the later variant that also uses host RAM as a parameter store.
+> `Tailord_<gpu>_<modality>[_<variant>]`, e.g. `Tailord_3090ti_txt` = the text LLM whose architecture *and kernels* were jointly optimized for one RTX 3090 Ti; `Tailord_3090ti_txt_ram` = the later variant that also uses host RAM as a parameter store.
 
 ---
 
@@ -82,8 +82,8 @@ expressivity/         T0 law + fit, T1 probes, T2 proxy trainer + QAT ladder, T3
 search/               genome, families, NSGA-II, BO, objective, trace replay, experiment tracking
 train/                QAT, distillation, data pipelines
 traces/               recorded agentic workloads (prompt/response lengths, prefix reuse)
-models/OOpS_3090ti_txt/   final arch, weights, kernels, measured report card
-.claude/skills/       OOpS skills (§7)
+models/Tailord_3090ti_txt/   final arch, weights, kernels, measured report card
+.claude/skills/       Tailord skills (§7)
 .venv/                pinned toolchain (Triton 3.6.x + matching PyTorch)
 ```
 
@@ -156,22 +156,22 @@ Microbenchmarks (01 §5.4, 03 §6.3): mma per dtype/accumulator; FFMA/HFMA2; ldm
 - Choose the parent family + size class for track A from the P1.5/P4 results and the VRAM class (candidates: Qwen3-4B/8B, Qwen3-30B-A3B, SmolLM3-3B, LFM2/Jet-Nemotron-class). The choice is *measured*: parent PTQ'd to 2–3 b on our kernels sets the bar to beat.
 - Build the parent's block-variant library (BLD, Puzzle-style), **scored QAT-aware** (on a quantized parent), with per-block latency from the hardware model.
 
-### P5 — Global search for `OOpS_3090ti_txt` (weeks 12–15)
+### P5 — Global search for `Tailord_3090ti_txt` (weeks 12–15)
 - **Track A** (product): family `retrofit:<parent>`. Uncertainty-penalized NSGA-II → T1 → BO-selected T2 → full inner schedule search on the top ~100 (report rank drift fast path vs full) → measured end-to-end latency for the top ~10.
 - **Track B** (target): unconstrained families, same pipeline up to T2; output the from-scratch target arch with its compute bill.
 - **Gate G5 (track A):** the selected arch is on the *measured* Pareto front and beats, at matched predicted quality, all runnable baselines on the 3090 Ti:
-  1. **the best existing model PTQ'd to 2–3 b** (EXL3/QTIP, ik_llama IQ2/IQ3) — *the key test of the OOpS thesis*;
+  1. **the best existing model PTQ'd to 2–3 b** (EXL3/QTIP, ik_llama IQ2/IQ3) — *the key test of the Tailord thesis*;
   2. Qwen3-4B/8B, Qwen3-30B-A3B at 4 b, gpt-oss-20b, LFM2, Jet-Nemotron-2B (llama.cpp / exllama);
   3. Lucebox/MegaQwen-class megakernels.
-  If OOpS does not beat (1), the report says so explicitly.
+  If Tailord does not beat (1), the report says so explicitly.
 
-### P6 — Weights: build `OOpS_3090ti_txt` (weeks 14–22+)
+### P6 — Weights: build `Tailord_3090ti_txt` (weeks 14–22+)
 - **Track A (default):** block replacement via MIP on measured latencies → PostNAS attention placement → global KD → QAT to the target bits (ParetoQ-class 2-bit needs on the order of 10B+ tokens) → MTP heads. Local if the student is ≤ ~4B (A6000, ~1B KD tokens ≈ 2 days); larger parents need rented GPUs.
 - **Track B (optional):** pretrain on rented compute. Estimates: 20B-class retrofit with 50B KD tokens ≈ 6–9k H100-hours; 3B-active/1T-token pretrain ≈ 12k+ H100-hours ≈ $25–40k.
 - **Eval suite** (contamination-resistant): MMLU-Pro (likelihood + gen), LiveCodeBench, BFCL/tool-use, IFEval, RULER 4k–128k, multi-hop retrieval, plus agentic trace replay for latency.
 - **Gate G6:** measured latency/tok/s within target of prediction; quality at deployed precision within the T2/T3 CI; beats the G5 baselines on the eval suite at equal or better latency.
 
-### P7 — RAM caching: `OOpS_3090ti_txt_ram` (after G6)
+### P7 — RAM caching: `Tailord_3090ti_txt_ram` (after G6)
 - Extend L0 with PCIe and CPU nodes; extend the DES with a host-side queue and a VRAM cache simulator (expert/page cache, prefetch, eviction).
 - Genome additions: Engram n-gram tables in RAM (allocation ratio to verify from the primary paper), large-total MoE with early/pre-attention routing, consistency-trained routing, CPU-computed cold experts, cache size ≈ 2× active experts.
 - **Gate G7:** cache hit rate and tok/s predicted within 10% on recorded routing traces.
@@ -191,7 +191,7 @@ Microbenchmarks (01 §5.4, 03 §6.3): mma per dtype/accumulator; FFMA/HFMA2; ldm
 | Model covers every op and combination *in the catalog* | CI check: every OpGraph node type is either built (ref + kernel + model + calibration) or explicitly flagged roofline-only; near-front ranking test (G3) |
 | Expressivity number is meaningful | Backtests on history + same-lab ablations + QAT ladder (G4); T3 results close the loop |
 | Optimization is global within a family | Multi-objective search over the full family genome + inner schedule search on finalists; front verified by measurement (G5) |
-| The OOpS thesis holds | Beats the best existing model PTQ'd to the same bits on the same card (G5 (1), G6) |
+| The Tailord thesis holds | Beats the best existing model PTQ'd to the same bits on the same card (G5 (1), G6) |
 
 ---
 
@@ -229,7 +229,7 @@ None of the existing skills (HF kernels, agent-gpu-skills, fla-org triton→gluo
 
 **L2 — Expressivity is predicted, not measured, at the target scale.** T0–T2 are calibrated on ≤ 150M proxies, public models and literature anchors. Known blind spots: short proxies under-rate MoE; long-context/multi-hop ability (the MiniMax-M2 failure) shows up only at scale; data quality is confounded with architecture in public models. Mitigations: separate recall score, era/family effects, QAT ladder, the T3 closing loop. A remaining ~±10–20% error in `n_eff` is realistic.
 
-**L3 — "Complete" means complete over our catalog and templates.** The hardware model covers kernels OOpS generates, not arbitrary third-party CUDA. Initially only ~15 op families get kernels; the rest are roofline-only and flagged. A new op type needs one calibration sweep (the `add-arch-op` skill).
+**L3 — "Complete" means complete over our catalog and templates.** The hardware model covers kernels Tailord generates, not arbitrary third-party CUDA. Initially only ~15 op families get kernels; the rest are roofline-only and flagged. A new op type needs one calibration sweep (the `add-arch-op` skill).
 
 **L4 — Triton megakernel limits on sm_86:** one `num_warps` for all tasks; registers sized for the worst task; no warp specialization; `tl.dot` needs M ≥ 16 (batch-1 GEMV runs on CUDA cores); plain Triton cannot keep SMEM pages across tasks (Gluon can). The expected megakernel gain is modest for larger models (estimated ≈ 1.1–1.25× over CUDA graphs at 1–8B, ≈ 1.5× under 0.5B). The CUDA escape hatch stays.
 
@@ -241,7 +241,7 @@ None of the existing skills (HF kernels, agent-gpu-skills, fla-org triton→gluo
 
 **L8 — The search is global within a family, not over all conceivable architectures.** New operators enter only via the catalog. An LLM-driven "propose a new op" loop is a possible extension, not part of the core.
 
-**L9 — The thesis can fail.** If the best existing model PTQ'd to 2–3 b on our kernels matches OOpS track A (G5 (1)), the gain comes from the kernels, not the architecture. The plan measures this explicitly instead of assuming it.
+**L9 — The thesis can fail.** If the best existing model PTQ'd to 2–3 b on our kernels matches Tailord track A (G5 (1)), the gain comes from the kernels, not the architecture. The plan measures this explicitly instead of assuming it.
 
 **L10 — Timeline.** ≈ 5–6 months to G6 for track A, assuming the GPU budget in §4 is granted; track B depends on the compute decision.
 

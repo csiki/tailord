@@ -2,7 +2,7 @@
 
 *2026-11-01. Scope: the capacity/expressivity side only. That covers knowledge numbers, quantization, MTP acceptance, heal cost, retrofit feasibility, Engram, looping and the long-context rule. Speed/simulator claims are not audited here.*
 *Inputs audited:*
-- `OOpS 3090 Ti Designs.md`, `oops_profiling/final.html`, `report.html`;
+- `Tailord 3090 Ti Designs.md`, `oops_profiling/final.html`, `report.html`;
 - `quality.py` (= `quality_v3.py`), `inherit.py`, `sens_quality.py`, `final_table.py`;
 - `final_two.json`, `v5_J.json`, `best_mix.json`, `v5_B400.json`, `search_result*.json`.
 
@@ -148,7 +148,7 @@ Reproduction: the T0 summaries were built from each genome with the user's `arch
 - Its tokenizer (151,936) is Qwen3/Next, not Qwen3.5. Its shared expert (1024) exceeds both parents' (512).
 - Build-first value as a pipeline test still holds. Use fs = 512 and the parent's own vocab so it is a genuine prune.
 
-**main ("OOpS-3090Ti").**
+**main ("Tailord-3090Ti").**
 - Structurally this is "Qwen3-Next-80B pruned to 35 layers with MQA-128 attention".
 - It is derivable only from Next-80B, and only after fixing fs to 512 and keeping (or strictly trimming) the 151k vocab.
 - Its knowledge edge over Lite is 1.4–1.8× before Engram.

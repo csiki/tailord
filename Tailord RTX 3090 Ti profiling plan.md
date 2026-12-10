@@ -1,10 +1,10 @@
-# OOpS: RTX 3090 Ti profiling plan
+# Tailord: RTX 3090 Ti profiling plan
 
 Oct 30, 2026 · @Viktor Toth
 
 ## Goal
 
-Profile Vik's own RTX 3090 Ti end to end and fit the OOpS simulator to it, so any architecture variant can be priced in milliseconds instead of being built and run.
+Profile Vik's own RTX 3090 Ti end to end and fit the Tailord simulator to it, so any architecture variant can be priced in milliseconds instead of being built and run.
 
 Today four of the simulator's constants are assumptions: DRAM streaming efficiency (0.87), per-SM read rate (24 GB/s), cross-SM sync (1.0 µs) and per-task setup (0.8 µs). The architecture ranking is most sensitive to these. Measured values turn the search from "plausible" into "calibrated to this card", which is the precondition for a model whose inference pipeline is tailored to the operations the card actually runs well.
 
@@ -41,7 +41,7 @@ Real runs that the composed simulator must reproduce, all at batch 1 and logged 
 | Hazy-style Llama-3.2-1B megakernel | megakernel mode, prefetch, sync | 4k |
 | Our own Triton task bodies | expert GEMV at n = 1/3/8, flash-decode, DeltaNet step | per op |
 
-The megakernel run matters most: every OOpS number assumes megakernel execution, and today it is anchored only on published H100/B200 results.
+The megakernel run matters most: every Tailord number assumes megakernel execution, and today it is anchored only on published H100/B200 results.
 
 ## Fitting and acceptance
 
@@ -107,6 +107,6 @@ Verified without a GPU: fitter recovers known constants within 1–3%; every ker
 2. On the 3090 Ti: `sudo ./env_setup.sh`, then `QUICK=1 ./run_all.sh` (\~30 min), then the full `./run_all.sh` (3–5 h unattended).
 3. Check the gates in calib.py; fix the simulator where L2/L3 fail.
 4. End-to-end anchors (llama.cpp models above) with nsys traces.
-5. Rerun the OOpS architecture searches on measured constants; iterate mk\_opt propose ↔ mk\_proto.
+5. Rerun the Tailord architecture searches on measured constants; iterate mk\_opt propose ↔ mk\_proto.
 
 The 3090 Ti should run in a separate machine or with the A6000 idle, so PCIe sharing and heat don't skew the numbers.

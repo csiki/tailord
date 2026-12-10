@@ -1,4 +1,4 @@
-# 04 — Expressivity Measurement & Architecture Search for OOpS
+# 04 — Expressivity Measurement & Architecture Search for Tailord
 
 *Research report, 2026-10-28. Scope: how to score an LLM architecture's "expressivity" (quality per parameter and per FLOP) cheaply enough to sit inside a per-GPU architecture search, and how to check that score against real model history.*
 
@@ -23,20 +23,20 @@
 ## 1. Scaling laws: the backbone of the analytic prior
 
 ### 1.1 Dense baselines
-| Law | Form / finding | Use in OOpS |
+| Law | Form / finding | Use in Tailord |
 |---|---|---|
 | Kaplan et al. 2020 (arXiv:2001.08361) [M] | `L(N,D)` power laws; shape (depth/width/heads) matters little within a wide band at fixed N (non-embedding). | Justifies the "shape matters only second order" prior, within limits. |
 | Hoffmann et al. 2022, Chinchilla (arXiv:2203.15556) [M] | `L = E + A/N^α + B/D^β`, α≈0.34, β≈0.28, ~20 tok/param compute-optimal. Refit by Besiroglu et al. (arXiv:2404.10102) [M]. Porian et al. (arXiv:2406.19146) [M] reconcile Kaplan vs Chinchilla (embedding counting, warmup, LR tuning). | **Functional form of T0.** Count non-embedding params the Chinchilla way. |
-| Sardana et al., *Beyond Chinchilla-Optimal* (arXiv:2401.00448) [M] | Adds inference demand to the objective; when inference volume is high, train smaller models longer. | OOpS is inference-dominated, so the target is the over-trained regime (100–1000+ tok/param). The law must stay accurate far from compute-optimal. Gadre et al. (arXiv:2403.08540) [M] show reliable extrapolation in the over-trained regime. |
+| Sardana et al., *Beyond Chinchilla-Optimal* (arXiv:2401.00448) [M] | Adds inference demand to the objective; when inference volume is high, train smaller models longer. | Tailord is inference-dominated, so the target is the over-trained regime (100–1000+ tok/param). The law must stay accurate far from compute-optimal. Gadre et al. (arXiv:2403.08540) [M] show reliable extrapolation in the over-trained regime. |
 | Muennighoff et al., data-constrained (arXiv:2305.16264) [M] | Repeating data up to ~4 epochs is nearly free; it decays after that. | Matters for proxy training (small corpora) and for the "D" term if data is capped. |
 | Hägele et al. (arXiv:2405.18392) [M] | WSD / constant-LR plus cooldown matches cosine. One run gives many D points via cooldowns. | Makes T2 ladders cheap: one run, many checkpoints with cooldown. |
-| Kumar et al., precision scaling (arXiv:2411.04330) [M] | Low-precision training/PTQ acts like a reduced "effective N". Over-trained models are more fragile under PTQ. | Needed because OOpS deploys quantized models per GPU. Add `N_eff = N·f(bits)`. |
+| Kumar et al., precision scaling (arXiv:2411.04330) [M] | Low-precision training/PTQ acts like a reduced "effective N". Over-trained models are more fragile under PTQ. | Needed because Tailord deploys quantized models per GPU. Add `N_eff = N·f(bits)`. |
 
 ### 1.2 Architecture-aware / inference-aware laws (most relevant)
 - **Bian et al., *Scaling Inference-Efficient Language Models* (arXiv:2501.18107)** [V]: same-size models can differ by up to 3.5× in latency purely from shape. They extend Chinchilla to co-optimize N, D and shape using 63 models (80M–1B, 1.6–30B tokens), and release Morph-1B (1.8× lower latency at matched accuracy).
-- **Bian et al., *Scaling Laws Meet Model Architecture: Toward Inference-Efficient LLMs* (arXiv:2510.18245, ICLR 2026)** [V]: a **conditional scaling law** that adds architecture variables (hidden size, MLP-to-attention ratio, GQA) to Chinchilla, plus a search framework. They trained >200 models (80M–3B params, 8–100B tokens). The searched 3B model gets up to 42% higher throughput than Llama-3.2-3B with better accuracy. **This is the closest published template for OOpS T0.** Use their parameterization: loss multiplier as a function of `d_model/N^γ` and `r_mlp = d_ff/d_attn`, and GQA group count.
-- **Sun et al., PLAS / *Hardware Co-Design Scaling Laws via Roofline Modelling for On-Device LLMs* (arXiv:2602.10377)** [V]: models loss as an explicit (polynomial-in-log) function of architecture hyperparameters and latency via **roofline**, then takes the Pareto frontier. They screened 1,942 candidates and trained 170 models at 10B tokens each, on Jetson Orin. At equal latency to Qwen2.5-0.5B they report 19.4% lower WikiText-2 perplexity. **This is almost exactly the OOpS loop for one device.** Copy the methodology, but with a measured (not roofline-only) latency oracle.
-- **Depth vs width.** Levine et al. (arXiv:2006.12467) [M] give the depth-to-width interplay, with optimal depth growing ~log(width). MobileLLM (arXiv:2402.14905) [M] shows deep-and-thin wins at <1B. Petty et al. (arXiv:2310.19956) [M] find depth helps compositional generalization, with diminishing returns. Takeaway for T0: a shape penalty `φ(depth, width)` that is flat in a broad basin, with depth preferred at small N. Decode on one GPU is latency-bound per layer, which pushes the other way (fewer, wider layers), so this trade-off is a core OOpS axis.
+- **Bian et al., *Scaling Laws Meet Model Architecture: Toward Inference-Efficient LLMs* (arXiv:2510.18245, ICLR 2026)** [V]: a **conditional scaling law** that adds architecture variables (hidden size, MLP-to-attention ratio, GQA) to Chinchilla, plus a search framework. They trained >200 models (80M–3B params, 8–100B tokens). The searched 3B model gets up to 42% higher throughput than Llama-3.2-3B with better accuracy. **This is the closest published template for Tailord T0.** Use their parameterization: loss multiplier as a function of `d_model/N^γ` and `r_mlp = d_ff/d_attn`, and GQA group count.
+- **Sun et al., PLAS / *Hardware Co-Design Scaling Laws via Roofline Modelling for On-Device LLMs* (arXiv:2602.10377)** [V]: models loss as an explicit (polynomial-in-log) function of architecture hyperparameters and latency via **roofline**, then takes the Pareto frontier. They screened 1,942 candidates and trained 170 models at 10B tokens each, on Jetson Orin. At equal latency to Qwen2.5-0.5B they report 19.4% lower WikiText-2 perplexity. **This is almost exactly the Tailord loop for one device.** Copy the methodology, but with a measured (not roofline-only) latency oracle.
+- **Depth vs width.** Levine et al. (arXiv:2006.12467) [M] give the depth-to-width interplay, with optimal depth growing ~log(width). MobileLLM (arXiv:2402.14905) [M] shows deep-and-thin wins at <1B. Petty et al. (arXiv:2310.19956) [M] find depth helps compositional generalization, with diminishing returns. Takeaway for T0: a shape penalty `φ(depth, width)` that is flat in a broad basin, with depth preferred at small N. Decode on one GPU is latency-bound per layer, which pushes the other way (fewer, wider layers), so this trade-off is a core Tailord axis.
 
 ### 1.3 MoE scaling laws
 - **Clark et al., *Unified Scaling Laws for Routed Language Models* (arXiv:2202.01169)** [M]: loss is bilinear in log N and log E. The benefit of experts shrinks with size (later contradicted with better recipes).
@@ -56,13 +56,13 @@
 - **Systematic analysis of linear attention in hybrids (arXiv:2507.06457)** [V via summary]: recommends GatedDeltaNet/HGRN-2 at **3:1–6:1 linear:full**.
 - **Ring-linear / *Every Attention Matters* (arXiv:2510.19338)** [V via summary]: hybrid scaling-law curves beat pure softmax. Larger layer groups (M=7) do well at high budgets.
 - **Kimi Linear (arXiv:2510.26692)** [V via summary]: KDA (gated delta) + MLA at 3:1. Reports ~1.16× compute efficiency over the MLA baseline in a scaling-law study.
-- **Qiao et al., *Rethinking the Role of Efficient Attention in Hybrid Architectures* (arXiv:2606.15378)** [V]: the choice of efficient mixer mainly changes **how fast** long-context ability emerges, not its asymptote. Full-attention layers do the retrieval. "Large-window laziness": big SWA windows slow retrieval-head formation. NoPE on the full-attention layers helps. **Implication for OOpS:** for short-context quality, the hybrid mixer type is roughly a constant-factor term. For long context, short proxy runs will **under-rate** some hybrids, so T1 should carry a separate long-context term.
+- **Qiao et al., *Rethinking the Role of Efficient Attention in Hybrid Architectures* (arXiv:2606.15378)** [V]: the choice of efficient mixer mainly changes **how fast** long-context ability emerges, not its asymptote. Full-attention layers do the retrieval. "Large-window laziness": big SWA windows slow retrieval-head formation. NoPE on the full-attention layers helps. **Implication for Tailord:** for short-context quality, the hybrid mixer type is roughly a constant-factor term. For long context, short proxy runs will **under-rate** some hybrids, so T1 should carry a separate long-context term.
 - **HydraHead (arXiv:2606.20097)** [V via summary]: head-level hybridization instead of layer-level. Worth adding to the genome later.
 - Gated DeltaNet (arXiv:2412.06464) [M] and Qwen3-Next (GDN + gated attention 3:1, 2025) [M] are the current default "linear mixer + few full-attention" designs.
 
 ### 1.5 Laws that span many models (for calibration)
 - **Observational scaling laws** (Ruan, Maddison, Hashimoto; arXiv:2405.10938) [M]: about 100 public models. Benchmark scores live in a low-rank "capability" space (PC1 ≈ general ability), which is a log-linear function of compute **within a family**, with family-specific efficiency offsets. **This is how to calibrate the tool on public models without training them:** the family offset *is* the "expressivity" of that family's architecture plus data recipe.
-- **Densing law** (Xiao et al.; arXiv:2412.04315, *Nature Machine Intelligence* 2025, doi:10.1038/s42256-025-01137-0) [V]: capability density = (params of a reference model with equal capability) ÷ (actual params). Maximum density doubles about every 3.3–3.5 months. **Warning:** this conflates data and architecture. The OOpS tool must split them by holding the data recipe fixed in T2, or by using a family offset in calibration.
+- **Densing law** (Xiao et al.; arXiv:2412.04315, *Nature Machine Intelligence* 2025, doi:10.1038/s42256-025-01137-0) [V]: capability density = (params of a reference model with equal capability) ÷ (actual params). Maximum density doubles about every 3.3–3.5 months. **Warning:** this conflates data and architecture. The Tailord tool must split them by holding the data recipe fixed in T2, or by using a family offset in calibration.
 - Task-score prediction: Llama 3 two-step (compute → NLL on benchmark answers → accuracy) [M]; Bhagia et al., *model ladders* (arXiv:2412.04403) [M]; Brandfonbrener et al., *loss-to-loss prediction* (arXiv:2411.12925) [M]. Use these to map predicted loss to benchmark accuracy with a sigmoid per task.
 
 ---
@@ -79,7 +79,7 @@
 ### 2.2 Zero-cost and training-free proxies
 - **LiteTransformerSearch / LTS** (Javaheripi et al., arXiv:2203.02094) [M]: for autoregressive Transformers, **decoder non-embedding param count** has high rank correlation with final perplexity across a homogeneous search space. **Good T0 baseline. It fails across heterogeneous mixers**, where param count does not capture the attention-vs-linear difference.
 - Generic zero-cost NAS proxies (synflow, NASWOT, grad-norm; Abdelfattah et al. arXiv:2101.08134 [M]) are weak for LLMs. Do not rely on them.
-- HAT (Hardware-Aware Transformers, arXiv:2005.14187) [M]: SuperTransformer weight-sharing + evolutionary search + a latency predictor per device. The original hardware-specialized Transformer NAS. **This is the OOpS idea at 2020 scale.**
+- HAT (Hardware-Aware Transformers, arXiv:2005.14187) [M]: SuperTransformer weight-sharing + evolutionary search + a latency predictor per device. The original hardware-specialized Transformer NAS. **This is the Tailord idea at 2020 scale.**
 
 ### 2.3 Small-scale proxy pretraining
 - **μP** (Yang et al., Tensor Programs V, arXiv:2203.03466) [M] lets the proxy share HPs across widths, which removes "unequal tuning" as a confound. MoE/hybrid HP scaling is less settled; see *Hyperparameter Scaling Laws Across MoE Sparsity* (arXiv:2609.08690) [V title] and Ludziejewski's LR-vs-experts rule.
@@ -91,7 +91,7 @@
   - Wortsman et al. (arXiv:2309.14322) [V]: instabilities show up in small models at high LR. Run an LR-sensitivity sweep in T2 to flag unstable architectures cheaply.
 - **Takeaway:** small-scale loss rankings transfer well when candidates are compared at matched (active) params **and** matched tokens/param, with tuned HPs. They transfer poorly for (a) retrieval/long-context abilities that emerge later (Qiao et al. 2026), (b) MoE, where EL grows with compute (Ling), and (c) benchmarks evaluated as accuracy rather than likelihood.
 
-### 2.4 Retrofit / distillation-based NAS (most relevant to OOpS)
+### 2.4 Retrofit / distillation-based NAS (most relevant to Tailord)
 - **Minitron** (Muralidharan et al., arXiv:2407.14679) [M]: activation-based importance for pruning depth, width, heads and MLP, then KD with only ~1–3% of the original tokens. Gives Nemotron 8B→4B models and later Nemotron-Nano-2 (12B→9B) [V].
 - **Puzzle** (Bercovich et al., arXiv:2411.19146, ICML 2025) [V]: (1) **blockwise local distillation (BLD)**: train alternative variants for every block in parallel (attention: GQA ratio / linear / no-op; FFN: reduced width / no-op) to mimic the parent's block output. (2) Score every block variant (replace-1-block KL or LM loss). (3) **Mixed-integer programming** chooses one variant per layer to maximize total quality subject to **measured** throughput/latency/memory on the target GPU. (4) Global KD. Results: Llama-3.1-Nemotron-51B from 70B, 2.17× throughput, fits one H100, keeps 98.4% of capability. Also Llama-3.3-Nemotron-49B-Super, and a Llama-8B derivative **tuned for RTX 4090**. **This is the existence proof for "per-GPU architecture".** MiniPuzzle (Nemotron-H) [V] combines the Minitron and Puzzle approaches.
 - **Flextron** (Cai et al., arXiv:2406.10260) [M]: an elastic, many-in-one nested network with a router that picks sub-networks per latency target. This is once-for-all for LLMs.
@@ -106,7 +106,7 @@ EvoPrompting (arXiv:2302.14838) [M], Genesys / *Language Modeling by Language Mo
 
 ## 3. Joint hardware–quality optimization methods
 
-| Method | Who used it | Pros/cons for OOpS |
+| Method | Who used it | Pros/cons for Tailord |
 |---|---|---|
 | **MIP / knapsack over per-block quality table** | Puzzle [V] | Exact, fast (seconds) once block scores and per-GPU block latencies exist. Assumes additive per-block quality, which holds approximately for small changes from a parent. **Best fit for T3.** |
 | **Evolutionary search (NSGA-II style) + predictors** | HAT, STAR, LTS, Bian 2025 | Handles discrete, heterogeneous genomes and multiple objectives. Needs a cheap fitness, i.e. T0/T1. Default for T0–T2. |
@@ -115,7 +115,7 @@ EvoPrompting (arXiv:2302.14838) [M], Genesys / *Language Modeling by Language Mo
 | **Differentiable NAS (DARTS-like)** | FBNet (arXiv:1812.03443) [M] | Unstable for LLM mixers and biased toward parameter-free ops. Not recommended except for continuous knobs. |
 | **Scaling-law-driven grid + Pareto** | PLAS [V], Bian 2025 [V], Wan 2026 [V] | Fit `L(arch)` once, then enumerate thousands of configs analytically. **This is T0's job.** |
 
-**Hardware objective.** The latency/tok-s oracle should be **measured** per GPU (the OOpS kernel/hw workstreams) for each block type × (d_model, heads, KV, state size, batch, context). Fall back to a roofline estimate (PLAS) only for unmeasured shapes. Jet-Nemotron's finding that **decode throughput ≈ f(KV-cache/state bytes)** and LFM2's on-device measurements both say that param count is a poor latency proxy.
+**Hardware objective.** The latency/tok-s oracle should be **measured** per GPU (the Tailord kernel/hw workstreams) for each block type × (d_model, heads, KV, state size, batch, context). Fall back to a roofline estimate (PLAS) only for unmeasured shapes. Jet-Nemotron's finding that **decode throughput ≈ f(KV-cache/state bytes)** and LFM2's on-device measurements both say that param count is a poor latency proxy.
 
 ---
 
@@ -126,7 +126,7 @@ EvoPrompting (arXiv:2302.14838) [M], Genesys / *Language Modeling by Language Mo
 | **Pythia** (arXiv:2304.01373) [M] | 70M–12B, same data/order, 154 checkpoints each | Dense reference ladder. Fit E, A, B, α, β with a fixed recipe. |
 | **OLMo 1/2/3** (arXiv:2501.00656 for OLMo 2) [M] | Configs, data, checkpoints, evals | Modern dense recipe reference. |
 | **DataDecide** (arXiv:2504.11393) [V] | 30k checkpoints, 4M–1B, 25 corpora | Noise floor and rank-transfer statistics between proxy sizes. |
-| **SmolLM / SmolLM2 (arXiv:2502.02737) / SmolLM3** [M] | 135M–3B over-trained to 2–11T tokens | Over-trained small dense reference, the OOpS regime. |
+| **SmolLM / SmolLM2 (arXiv:2502.02737) / SmolLM3** [M] | 135M–3B over-trained to 2–11T tokens | Over-trained small dense reference, the Tailord regime. |
 | **Qwen2.5/3, Llama 3.x, Gemma 2/3** | Configs (HF `config.json`) and reported scores | Dense + GQA + SWA (Gemma) family offsets. |
 | **MoE**: DeepSeek-V2/V3, Qwen3-MoE, OLMoE (arXiv:2409.02060) [M], Ling 2.0, Kimi K2 | Active/total, G, top-k, shared experts | Fit and check the EL multiplier against real MoE vs dense pairs from the same lab. |
 | **Hybrids**: Nemotron-H, Falcon-H1, Jamba, Zamba2, Hymba (arXiv:2411.13676), LFM2, Jet-Nemotron, Kimi Linear, Qwen3-Next, MiniMax-01, RecurrentGemma | Mixer ratio, placement, state sizes | Fit the hybrid discount and the long-context term. Several labs publish **matched ablations** (Nemotron-H vs Transformer, Kimi Linear vs MLA, Waleffe 8B) that serve as clean labels. |
@@ -163,7 +163,7 @@ EvoPrompting (arXiv:2302.14838) [M], Genesys / *Language Modeling by Language Mo
 
 ---
 
-## 6. Proposed design: the OOpS expressivity tool (`oops/expressivity`)
+## 6. Proposed design: the Tailord expressivity tool (`oops/expressivity`)
 
 ### 6.1 Interface
 ```python
@@ -232,7 +232,7 @@ The uncertainty-aware escalation (T0 CI too wide → T1 → T2) is what keeps co
 - **Long-context and emergent skills** do not show up in short proxies (Qiao 2026). Keep `R` as a separate objective/constraint and do not fold it into loss.
 - **MoE under-rated at small compute** (EL grows with C). **Hybrids possibly under-rated on retrieval at short training**, over-rated if only short-context loss is measured.
 - **Proxy HPs** (LR) can flip rankings. Always use μP plus a mini LR sweep.
-- **Over-training regime:** OOpS models deploy at hundreds of tok/param. Check that α/β fitted near 20 tok/param still hold at 200+ (Gadre 2024), and prefer fitting the ladder at 20–100 tok/param.
+- **Over-training regime:** Tailord models deploy at hundreds of tok/param. Check that α/β fitted near 20 tok/param still hold at 200+ (Gadre 2024), and prefer fitting the ladder at 20–100 tok/param.
 - **Quantization interacts with architecture.** Over-trained and outlier-heavy blocks degrade more. Include `M_prec` and evaluate T3 at deploy precision.
 
 ---

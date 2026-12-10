@@ -38,7 +38,7 @@ slow first rep (clock ramp); medians are reported, and means are in `tok_s_mean`
 - llama.cpp gets close to the bandwidth limit only for F16 (MiniCPM 93%, Qwen3.5 83%). Quantized decode
   falls further from it: **Qwen3.5-4B Q4_K_M runs at 193 tok/s = 57% of DRAM BW** (5.2 ms/token vs a 2.9 ms
   bandwidth floor). That ~2.3 ms of non-bandwidth time per token (dequant, GDN step, ~33 layers of small kernels,
-  248K-vocab LM head) is the headroom OOpS kernels/megakernel go after. MiniCPM Q4_K_M reaches 76% because its GEMVs are bigger.
+  248K-vocab LM head) is the headroom Tailord kernels/megakernel go after. MiniCPM Q4_K_M reaches 76% because its GEMVs are bigger.
 - Context scaling 0→32k: Qwen3.5 Q4 −19%, MiniCPM Q4 −16%. Both have 32 KiB KV/token, so the hybrid has no
   KV advantage over MiniCPM's 2-KV-head GQA at 32k. Qwen3.5's advantage is the smaller weight stream.
 - Prefill (pp4096): Qwen3.5 ≈ 8.3–8.9k tok/s, MiniCPM ≈ 5.0–5.4k tok/s. Quantization barely changes it, as expected for compute-bound prefill.
