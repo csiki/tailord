@@ -1,4 +1,4 @@
-# Tailord
+# 👔 Tailord
 
 Plan: `plan/PLAN.md`. Research notes: `docs/research/`.
 
